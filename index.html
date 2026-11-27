@@ -1,0 +1,4220 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>
+      Bun vs Node 運行時實測報告 — NorthlaneApp（api / www / admin）
+    </title>
+    <style>
+      :root {
+        --bg: #fff;
+        --fg: #1a1a1a;
+        --muted: #666;
+        --line: #e5e5e5;
+        --node: #5b8def;
+        --bun: #f0a030;
+        --smol: #c77dff;
+        --pos: #1a7f37;
+        --neg: #c62828;
+        --card: #f7f7f8;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          15px/1.65 -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          'PingFang TC',
+          'Noto Sans TC',
+          Roboto,
+          sans-serif;
+        color: var(--fg);
+        background: var(--bg);
+      }
+      header {
+        padding: 40px 24px 24px;
+        border-bottom: 1px solid var(--line);
+        background: linear-gradient(180deg, #fafafa, #fff);
+      }
+      header h1 {
+        margin: 0 0 8px;
+        font-size: 28px;
+      }
+      header .meta {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      header .meta code {
+        background: #eee;
+        padding: 1px 5px;
+        border-radius: 3px;
+      }
+      main {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 16px 24px 80px;
+      }
+      nav.toc {
+        position: sticky;
+        top: 0;
+        background: #fff;
+        border-bottom: 1px solid var(--line);
+        padding: 8px 24px;
+        font-size: 13px;
+        z-index: 5;
+        overflow-x: auto;
+        white-space: nowrap;
+      }
+      nav.toc a {
+        margin-right: 14px;
+        color: #333;
+        text-decoration: none;
+      }
+      nav.toc a:hover {
+        text-decoration: underline;
+      }
+      h2 {
+        margin: 48px 0 12px;
+        font-size: 22px;
+        border-bottom: 2px solid var(--line);
+        padding-bottom: 6px;
+      }
+      h3 {
+        margin: 28px 0 8px;
+        font-size: 17px;
+      }
+      p,
+      li {
+        max-width: 900px;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 12px;
+        margin: 16px 0;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 14px 16px;
+      }
+      .card .k {
+        font-size: 12px;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .card .v {
+        font-size: 26px;
+        font-weight: 600;
+        margin: 4px 0;
+      }
+      .card .s {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      table.data {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 13px;
+        margin: 10px 0 18px;
+      }
+      table.data th,
+      table.data td {
+        border-bottom: 1px solid var(--line);
+        padding: 6px 8px;
+        text-align: left;
+        vertical-align: top;
+      }
+      table.data th {
+        background: #fafafa;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      table.data td.num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      table.data tr.rt-bun td:nth-child(2) {
+        color: #9a5d00;
+        font-weight: 600;
+      }
+      table.data tr.rt-node td:nth-child(2) {
+        color: #1d4fb8;
+        font-weight: 600;
+      }
+      table.data tr.rt-bun-smol td:nth-child(2) {
+        color: #7b2cbf;
+        font-weight: 600;
+      }
+      table.data tr.group td {
+        background: #f3f3f5;
+        font-weight: 600;
+      }
+      .pos {
+        color: var(--pos);
+        font-weight: 600;
+      }
+      .neg {
+        color: var(--neg);
+        font-weight: 600;
+      }
+      .flat {
+        color: var(--muted);
+      }
+      .chart {
+        margin: 12px 0 20px;
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 12px;
+      }
+      .chart h4 {
+        margin: 0 0 6px;
+        font-size: 13px;
+        color: var(--muted);
+        font-weight: 500;
+      }
+      .legend {
+        font-size: 12px;
+        color: var(--muted);
+        margin-bottom: 4px;
+      }
+      .legend i {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+        margin: 0 4px 0 10px;
+        vertical-align: middle;
+      }
+      .note {
+        background: #fff8e6;
+        border-left: 4px solid var(--bun);
+        padding: 10px 14px;
+        border-radius: 4px;
+        margin: 12px 0;
+        font-size: 14px;
+      }
+      .warn {
+        background: #fdecea;
+        border-left: 4px solid var(--neg);
+        padding: 10px 14px;
+        border-radius: 4px;
+        margin: 12px 0;
+        font-size: 14px;
+      }
+      .ok {
+        background: #e9f7ee;
+        border-left: 4px solid var(--pos);
+        padding: 10px 14px;
+        border-radius: 4px;
+        margin: 12px 0;
+        font-size: 14px;
+      }
+      pre {
+        background: #f4f4f5;
+        padding: 12px 14px;
+        border-radius: 6px;
+        overflow: auto;
+        font-size: 12.5px;
+        line-height: 1.5;
+      }
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.92em;
+      }
+      details {
+        margin: 8px 0;
+      }
+      summary {
+        cursor: pointer;
+        color: #333;
+      }
+      .grid2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+      @media (max-width: 860px) {
+        .grid2 {
+          grid-template-columns: 1fr;
+        }
+      }
+      footer {
+        color: var(--muted);
+        font-size: 12px;
+        border-top: 1px solid var(--line);
+        padding: 16px 24px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Bun vs Node 運行時實測報告 — NorthlaneApp</h1>
+      <div class="meta">
+        對象：<code>Apps/api</code> · <code>Apps/www</code> ·
+        <code>Apps/admin</code>（Next 16.4.6 standalone）+ 裸
+        <code>node:http</code> 基準 + micro-benchmark<br />
+        Node <code>v24.22.0</code> vs Bun <code>1.4.4</code>（Dockerfile
+        <code>BUN_VERSION</code> 同版）· 壓測器 <code>oha 1.17.0</code> · Apple
+        M2 Pro 12c / 32 GB · Darwin 25.5.0 (26.5.1) · git
+        <code>11108b80</code> · 2026-11-27
+      </div>
+    </header>
+    <nav class="toc">
+      <a href="#tldr">結論</a><a href="#bg">背景</a><a href="#method">方法</a
+      ><a href="#startup">冷啟動</a><a href="#throughput">吞吐 / 延遲</a
+      ><a href="#memory">記憶體</a><a href="#cpu">CPU 效率</a
+      ><a href="#sweep">併發擴展</a><a href="#baseline">裸 HTTP</a
+      ><a href="#micro">Micro-bench</a><a href="#why">解讀</a
+      ><a href="#risk">風險</a><a href="#advice">建議</a
+      ><a href="#repro">復現</a>
+    </nav>
+    <main>
+      <h2 id="tldr">0. 結論（TL;DR）</h2>
+      <div class="cards">
+        <div class="card">
+          <div class="k">吞吐（c=64，12 個 Next 場景）</div>
+          <div class="v">+23% ～ +78%</div>
+          <div class="s">
+            Bun 相對 Node 的 req/s，中位 +44%；12/12 場景 Bun 領先
+          </div>
+        </div>
+        <div class="card">
+          <div class="k">SSR 重頁（admin.login）</div>
+          <div class="v">+48%</div>
+          <div class="s">p50 711 → 488 ms；p99 2,100 → 588 ms</div>
+        </div>
+        <div class="card">
+          <div class="k">CPU ms / 請求</div>
+          <div class="v">−27%</div>
+          <div class="s">
+            Bun 每請求 CPU 時間中位降幅；同樣的核數能扛更多流量
+          </div>
+        </div>
+        <div class="card">
+          <div class="k">冷啟動（首個 health 200）</div>
+          <div class="v">-28%</div>
+          <div class="s">api 321→231 · www 347→255 · admin 589→379 ms</div>
+        </div>
+        <div class="card">
+          <div class="k">壓測中 RSS 峰值</div>
+          <div class="v">互有高低</div>
+          <div class="s">
+            api / www 場景 Bun 低 4～24%；admin SSR 場景 Bun 高 14%，c=256 時達
+            1782 MB
+          </div>
+        </div>
+        <div class="card">
+          <div class="k">壓測後記憶體回收</div>
+          <div class="v">Node 主動 · Bun 被動</div>
+          <div class="s">
+            Node 10s 內回落 ~45%、50s 回落 ~65%；Bun 完全 idle 時 RSS 可停在峰值
+            ≥120s 不動
+          </div>
+        </div>
+      </div>
+      <div class="ok">
+        <b>結論一句話：</b>在本倉庫三個 Next 16 服務上，Bun 1.4.4 的吞吐全面高於
+        Node v24.22.0（中位 +44%），延遲更低、每請求 CPU
+        更省、冷啟動更快、壓測期間 RSS 多數場景更低；代價是
+        <b>記憶體回收是分配驅動的</b>——流量低谷時 RSS 不會自動下降，高併發 SSR
+        下峰值可能高於 Node，容器 memory limit 必須按峰值而非穩態來設。api / www
+        維持 Bun runner 有數據支撐；admin 切 Bun 可拿到 +47%
+        吞吐與更低的長尾延遲，但要先接受 1 GB 級的 RSS 峰值。
+      </div>
+
+      <h2 id="bg">1. 背景與動機</h2>
+      <p>目前三個 Next.js 服務的生產 runner 並不一致：</p>
+      <table class="data">
+        <thead>
+          <tr>
+            <th>app</th>
+            <th>build（builder stage）</th>
+            <th>runtime（runner stage）</th>
+            <th>進入點</th>
+            <th>來源</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>Apps/api</code></td>
+            <td>node:24-alpine · <code>next build</code></td>
+            <td><b>oven/bun:1.4.4-alpine</b></td>
+            <td><code>bun Apps/api/server.js</code></td>
+            <td><code>Apps/api/Dockerfile</code></td>
+          </tr>
+          <tr>
+            <td><code>Apps/www</code></td>
+            <td>node:24-alpine · <code>next build</code></td>
+            <td><b>oven/bun:1.4.4-alpine</b></td>
+            <td><code>bun Apps/www/server.js</code></td>
+            <td><code>Apps/www/Dockerfile</code></td>
+          </tr>
+          <tr>
+            <td><code>Apps/admin</code></td>
+            <td>node:24-alpine · <code>next build --webpack</code></td>
+            <td><b>node:24-alpine</b></td>
+            <td><code>node Apps/admin/server.js</code></td>
+            <td><code>Apps/admin/Dockerfile</code></td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        api / www 的 Dockerfile 註解給出的理由是「Bun 跑 standalone
+        鏡像更小、冷啟動更快」，但沒有本倉庫的實測數據；admin 則沿用
+        Node。本次實驗的目的：用同一份 standalone
+        產物、同一台機器、同一個壓測器，把「換
+        runtime」這個單一變數的影響量化，回答三個問題——
+      </p>
+      <ol>
+        <li>
+          吞吐與延遲差多少？差距來自哪一層（HTTP 棧 / JSON / WebCrypto / React
+          SSR）？
+        </li>
+        <li>記憶體行為有何不同？idle、壓測峰值、壓測後回收各是什麼樣子？</li>
+        <li>admin 該不該跟進切到 Bun？api / www 繼續用 Bun 有沒有隱藏風險？</li>
+      </ol>
+
+      <h2 id="method">2. 實驗設計</h2>
+      <h3>2.1 環境</h3>
+      <ul>
+        <li>
+          硬體 / OS：Apple M2 Pro（12 核）、32 GB、Darwin 25.5.0
+          (26.5.1)。壓測器與被測服務同機（loopback），DB 為本機
+          docker（<code>northlane-postgres-{api,www,admin}</code>），消除網路延遲。
+        </li>
+        <li>
+          Node <code>v24.22.0</code>（<code>engines.node &gt;=24</code>）；Bun
+          <code>1.4.4</code>，取自 pnpm store 的原生
+          binary（<code>@oven/bun-darwin-aarch64@1.4.4</code>），與 Dockerfile
+          <code>BUN_VERSION=1.4.4</code> 同版，<b>不是</b>系統 PATH 上的
+          1.3.14。
+        </li>
+        <li>
+          被測產物：三個 app 於 git <code>11108b80</code> 重新
+          <code>next build</code>（admin 用 <code>--webpack</code>，對齊
+          <code>build:image</code>），跑
+          <code>.next/standalone/Apps/&lt;app&gt;/server.js</code
+          >，<code>NODE_ENV=production</code>、<code>HOSTNAME=0.0.0.0</code>，與容器
+          CMD 一致。兩個 runtime 跑<b>同一份</b>產物，唯一變數是啟動它的二進位。
+        </li>
+        <li>
+          壓測器：<code>oha 1.17.0</code>（Rust）。選它而非 autocannon
+          的原因：壓測端不跑在 Node 或 Bun 上，不會跟被測進程共用同一種 JS
+          引擎、排程器或 GC。
+        </li>
+      </ul>
+      <h3>2.2 場景</h3>
+      <p>每個 app 選 4 個代表不同資源型態的端點（全部 GET，keep-alive）：</p>
+      <table class="data">
+        <thead>
+          <tr>
+            <th>場景</th>
+            <th>路徑</th>
+            <th>型態</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>api.health</code></td>
+            <td><code>/api/health</code></td>
+            <td>Prisma SELECT 1 + pg directPing；最輕 DB 路徑</td>
+          </tr>
+          <tr>
+            <td><code>api.topics</code></td>
+            <td><code>/api/feed/v1/topics?limit=20</code></td>
+            <td>首請求後進程內 cache；純 JSON 組裝（CPU bound）</td>
+          </tr>
+          <tr>
+            <td><code>api.home</code></td>
+            <td><code>/api/feed/v1/home?limit=20</code></td>
+            <td>匿名 feed：Prisma 多查詢 + post assembler（DB + CPU 混合）</td>
+          </tr>
+          <tr>
+            <td><code>api.guard400</code></td>
+            <td><code>/api/feed/v1/topics?limit=20</code></td>
+            <td>缺 X-Iid → proxy.ts 直接 400；只量 Next middleware 路徑</td>
+          </tr>
+          <tr>
+            <td><code>www.health</code></td>
+            <td><code>/api/health</code></td>
+            <td>Prisma SELECT 1 + pg directPing</td>
+          </tr>
+          <tr>
+            <td><code>www.home</code></td>
+            <td><code>/</code></td>
+            <td>next-intl SSR 首頁（無 DB，小頁 ~38KB）</td>
+          </tr>
+          <tr>
+            <td><code>www.login</code></td>
+            <td><code>/login</code></td>
+            <td>SSR 登入頁：better-auth getSession（無 cookie）+ 表單 ~44KB</td>
+          </tr>
+          <tr>
+            <td><code>www.static</code></td>
+            <td><code>/_next/static/chunks/2mnrt99vur6hz.js</code></td>
+            <td>_next/static chunk 靜態檔 serve</td>
+          </tr>
+          <tr>
+            <td><code>admin.health</code></td>
+            <td><code>/api/health</code></td>
+            <td>Prisma SELECT 1 + pg directPing</td>
+          </tr>
+          <tr>
+            <td><code>admin.login</code></td>
+            <td><code>/account/login</code></td>
+            <td>antd + next-intl SSR 登入頁 ~200KB（重 SSR / CPU bound）</td>
+          </tr>
+          <tr>
+            <td><code>admin.redirect</code></td>
+            <td><code>/</code></td>
+            <td>
+              未登入打 / → proxy + getSessionUser → 307；量 middleware +
+              redirect 路徑
+            </td>
+          </tr>
+          <tr>
+            <td><code>admin.static</code></td>
+            <td><code>/_next/static/chunks/1070-3275a97678ee67f1.js</code></td>
+            <td>_next/static chunk 靜態檔 serve（~110KB）</td>
+          </tr>
+          <tr>
+            <td><code>baseline.json</code></td>
+            <td><code>/json</code></td>
+            <td>裸 node:http hello JSON；無 Next，量 runtime HTTP 棧上限</td>
+          </tr>
+          <tr>
+            <td><code>baseline.static</code></td>
+            <td><code>/static</code></td>
+            <td>裸 node:http fs.createReadStream 串流 ~110KB chunk</td>
+          </tr>
+          <tr>
+            <td><code>baseline.json-work</code></td>
+            <td><code>/json-work</code></td>
+            <td>
+              裸 node:http + 每請求組 20 筆 feed-like JSON（模擬 route handler
+              CPU 工作）
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <h3>2.3 量測方法</h3>
+      <ul>
+        <li>
+          <b>閉環壓測</b>：固定 64 條 keep-alive
+          連線（c=64），每條連線收到回應才發下一個請求，持續 15 s；前置 3 s
+          warmup（c=16）不計入。每個 (app, runtime) 組合<b
+            >重啟 server 跑 3 輪</b
+          >，runtime 交錯執行（node → bun → node → …）消除順序與熱效應；表中為 3
+          輪中位數，「輪數」欄列出每輪 req/s 以便檢視離散度。
+        </li>
+        <li>
+          <b>冷啟動</b>：每個組合另外純啟動 5 次，記 spawn → stdout
+          <code>Ready</code>（listen）與 spawn → 第一個
+          <code>/api/health</code> 200（含 Prisma 初始化與首個 DB 查詢）。
+        </li>
+        <li>
+          <b>記憶體</b>：每 250 ms 對 server 整棵 process tree 跑
+          <code>ps -o rss</code> 加總（兩個 runtime
+          實測都是單進程），取壓測期間峰值 / 均值；另記 ready 後 1.5 s 的 idle
+          RSS、全部場景跑完後 10 s 的 RSS，以及獨立的 120 s idle 軌跡實驗。
+        </li>
+        <li>
+          <b>CPU 效率</b>：取壓測前後 process tree 的累計 CPU 時間（<code
+            >ps -o time</code
+          >）差，除以完成請求數 → 每請求 CPU 毫秒。這個指標不受「壓測器與 server
+          共用 CPU」影響，是跨 runtime 比較最乾淨的數字。
+        </li>
+        <li>
+          <b>併發掃描</b>：代表性場景（api.home / www.login / admin.login）另跑
+          c=16 與 c=256，各 2 輪 × 10 s。
+        </li>
+        <li>
+          <b>裸 HTTP 基準</b>：同一支
+          <code>node:http</code>
+          腳本（<code>scripts/bench/http-baseline.mjs</code>）分別用兩個 runtime
+          跑，隔離 Next / React 之後 runtime 本身的 HTTP + JSON + 檔案串流能力。
+        </li>
+        <li>
+          <b>Micro-benchmark</b>：把本倉庫 request path
+          上真正執行的函式（http-guard、types、password、jose）與 Web 標準 API
+          抽出，用 <code>bun build</code> 打成<b>同一份</b> bundle 給兩個
+          runtime 跑，5 輪取中位。
+        </li>
+      </ul>
+      <h3>2.4 公平性控制與已知限制</h3>
+      <ul>
+        <li>
+          兩個 runtime 跑同一份 build 產物、同一組環境變數、同一個
+          DB、同一個壓測器與參數；每輪重啟進程，避免前一輪的 JIT / cache
+          狀態洩漏。
+        </li>
+        <li>
+          <b>平台差異</b>：實測在 macOS arm64（Mach-O binary），生產是 Linux
+          alpine（musl）。相對趨勢可信，絕對數值不可直接搬到生產；Linux 上 Bun
+          的 io_uring / epoll 路徑與 Node libuv 的關係可能不同。
+        </li>
+        <li>
+          <b>同機壓測</b>：oha 與 server 共用 12 核。req/s
+          的絕對值被壓測器吃掉的 CPU 壓低，但兩個 runtime 承受同樣的干擾；「CPU
+          ms/req」不受此影響。
+        </li>
+        <li>
+          <b>RSS ≠ live heap</b>：RSS 包含尚未歸還 OS 的 GC 空閒頁。但容器
+          memory limit / OOM killer 看的就是 RSS，所以對部署決策而言 RSS
+          才是「真實代價」。
+        </li>
+        <li>
+          api.home / admin.login 等場景有 DB（pg pool 預設 max
+          10）參與，吞吐上限部分由 DB 決定；此時 runtime 差異體現在「同樣的 DB
+          等待下，JS 側能少燒多少 CPU、少擋多少事件迴圈」。
+        </li>
+        <li>
+          Next 16 在 Bun 上走的是 Bun 的 <code>node:http</code> 相容層而非
+          <code>Bun.serve</code>；本次量的是「現有部署形態」，不是 Bun
+          的理論上限。
+        </li>
+      </ul>
+
+      <h2 id="startup">3. 冷啟動與 idle 記憶體</h2>
+      <table class="data">
+        <thead>
+          <tr>
+            <th>app</th>
+            <th>runtime</th>
+            <th>listen（stdout Ready）</th>
+            <th>首個 health 200</th>
+            <th>idle RSS</th>
+            <th>壓測後 10s RSS</th>
+            <th>樣本</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="rt-node">
+            <td><code>api</code></td>
+            <td>Node</td>
+            <td class="num">128 ms</td>
+            <td class="num">321 ms</td>
+            <td class="num">151 MB</td>
+            <td class="num">317 MB</td>
+            <td class="num">5</td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td class="num">80 ms <small class="pos">(-38%)</small></td>
+            <td class="num">231 ms <small class="pos">(-28%)</small></td>
+            <td class="num">133 MB <small class="pos">(-12%)</small></td>
+            <td class="num">621 MB</td>
+            <td class="num">5</td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>www</code></td>
+            <td>Node</td>
+            <td class="num">133 ms</td>
+            <td class="num">347 ms</td>
+            <td class="num">153 MB</td>
+            <td class="num">374 MB</td>
+            <td class="num">5</td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td class="num">80 ms <small class="pos">(-40%)</small></td>
+            <td class="num">255 ms <small class="pos">(-27%)</small></td>
+            <td class="num">146 MB <small class="pos">(-5%)</small></td>
+            <td class="num">610 MB</td>
+            <td class="num">5</td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>admin</code></td>
+            <td>Node</td>
+            <td class="num">137 ms</td>
+            <td class="num">589 ms</td>
+            <td class="num">314 MB</td>
+            <td class="num">458 MB</td>
+            <td class="num">5</td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td class="num">85 ms <small class="pos">(-38%)</small></td>
+            <td class="num">379 ms <small class="pos">(-36%)</small></td>
+            <td class="num">209 MB <small class="pos">(-33%)</small></td>
+            <td class="num">796 MB</td>
+            <td class="num">5</td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>baseline</code></td>
+            <td>Node</td>
+            <td class="num">47 ms</td>
+            <td class="num">55 ms</td>
+            <td class="num">60 MB</td>
+            <td class="num">373 MB</td>
+            <td class="num">3</td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td class="num">17 ms <small class="pos">(-64%)</small></td>
+            <td class="num">29 ms <small class="pos">(-47%)</small></td>
+            <td class="num">21 MB <small class="pos">(-65%)</small></td>
+            <td class="num">77 MB</td>
+            <td class="num">3</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="chart" id="chart-startup"></div>
+      <p>
+        <b>觀察：</b>Bun 的 listen 時間穩定比 Node 快約 38%，到首個含 DB 查詢的
+        health 200 快 28% 左右；admin（standalone 內 node_modules 最大、antd +
+        Prisma ×3）差距最明顯（589 → 379 ms）。idle RSS 兩者在 api / www
+        接近（差 ~10%），admin 則 Bun 低 33%（314 → 209 MB）。裸
+        <code>node:http</code> 下差距更誇張：Bun 21 MB vs Node 60 MB、listen 17
+        vs 47 ms——Next 本身的模組載入才是冷啟動的大頭，runtime 差異在 Next
+        之上被稀釋。
+      </p>
+      <p>
+        對 k8s rollout / HPA scale-out 的意義：readiness 可以早 100–200 ms
+        轉綠；但這是單位秒以下的差距，不是切換 runtime 的決定性理由。
+      </p>
+
+      <h2 id="throughput">4. 吞吐與延遲（c=64，3 輪中位）</h2>
+
+      <h3>4.1 <code>api</code></h3>
+      <table class="data">
+        <thead>
+          <tr>
+            <th>場景</th>
+            <th>runtime</th>
+            <th>req/s</th>
+            <th>Δ vs Node</th>
+            <th>p50 ms</th>
+            <th>p90 ms</th>
+            <th>p99 ms</th>
+            <th>max ms</th>
+            <th>成功率</th>
+            <th>RSS 峰值</th>
+            <th>RSS 均值</th>
+            <th>CPU ms/req</th>
+            <th>Δ CPU</th>
+            <th>輪數</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="rt-node">
+            <td><code>api.health</code></td>
+            <td>Node</td>
+            <td class="num">3,186</td>
+            <td class="num">—</td>
+            <td class="num">19.7</td>
+            <td class="num">23.3</td>
+            <td class="num">31.1</td>
+            <td class="num">212</td>
+            <td class="num">100.00%</td>
+            <td class="num">576 MB</td>
+            <td class="num">562 MB</td>
+            <td class="num">0.410</td>
+            <td class="num">—</td>
+            <td class="num"><small>3231 / 3143 / 3186</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td class="num">4,492</td>
+            <td class="num pos">+41%</td>
+            <td class="num">13.2</td>
+            <td class="num">18.8</td>
+            <td class="num">28.6</td>
+            <td class="num">66</td>
+            <td class="num">100.00%</td>
+            <td class="num">441 MB</td>
+            <td class="num">404 MB</td>
+            <td class="num">0.287</td>
+            <td class="num pos">-30%</td>
+            <td class="num"><small>4447 / 4533 / 4492</small></td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>api.topics</code></td>
+            <td>Node</td>
+            <td class="num">3,760</td>
+            <td class="num">—</td>
+            <td class="num">16.1</td>
+            <td class="num">18.7</td>
+            <td class="num">31.0</td>
+            <td class="num">184</td>
+            <td class="num">100.00%</td>
+            <td class="num">603 MB</td>
+            <td class="num">600 MB</td>
+            <td class="num">0.372</td>
+            <td class="num">—</td>
+            <td class="num"><small>3773 / 3744 / 3760</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td class="num">4,772</td>
+            <td class="num pos">+27%</td>
+            <td class="num">10.9</td>
+            <td class="num">23.2</td>
+            <td class="num">38.5</td>
+            <td class="num">106</td>
+            <td class="num">100.00%</td>
+            <td class="num">487 MB</td>
+            <td class="num">474 MB</td>
+            <td class="num">0.289</td>
+            <td class="num pos">-22%</td>
+            <td class="num"><small>4772 / 4865 / 4714</small></td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>api.home</code></td>
+            <td>Node</td>
+            <td class="num">160</td>
+            <td class="num">—</td>
+            <td class="num">406.4</td>
+            <td class="num">431.1</td>
+            <td class="num">833.6</td>
+            <td class="num">1,518</td>
+            <td class="num">100.00%</td>
+            <td class="num">778 MB</td>
+            <td class="num">750 MB</td>
+            <td class="num">9.130</td>
+            <td class="num">—</td>
+            <td class="num"><small>157 / 161 / 160</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td class="num">253</td>
+            <td class="num pos">+59%</td>
+            <td class="num">255.7</td>
+            <td class="num">281.4</td>
+            <td class="num">300.2</td>
+            <td class="num">338</td>
+            <td class="num">100.00%</td>
+            <td class="num">628 MB</td>
+            <td class="num">619 MB</td>
+            <td class="num">5.496</td>
+            <td class="num pos">-40%</td>
+            <td class="num"><small>253 / 243 / 254</small></td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>api.guard400</code></td>
+            <td>Node</td>
+            <td class="num">6,589</td>
+            <td class="num">—</td>
+            <td class="num">9.1</td>
+            <td class="num">11.9</td>
+            <td class="num">16.8</td>
+            <td class="num">100</td>
+            <td class="num">100.00%</td>
+            <td class="num">770 MB</td>
+            <td class="num">765 MB</td>
+            <td class="num">0.213</td>
+            <td class="num">—</td>
+            <td class="num"><small>6317 / 6746 / 6589</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td class="num">8,177</td>
+            <td class="num pos">+24%</td>
+            <td class="num">6.2</td>
+            <td class="num">11.5</td>
+            <td class="num">34.8</td>
+            <td class="num">76</td>
+            <td class="num">100.00%</td>
+            <td class="num">684 MB</td>
+            <td class="num">654 MB</td>
+            <td class="num">0.168</td>
+            <td class="num pos">-21%</td>
+            <td class="num"><small>8216 / 8071 / 8177</small></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="grid2">
+        <div class="chart" id="chart-rps-api"></div>
+        <div class="chart" id="chart-lat-api"></div>
+      </div>
+
+      <h3>4.2 <code>www</code></h3>
+      <table class="data">
+        <thead>
+          <tr>
+            <th>場景</th>
+            <th>runtime</th>
+            <th>req/s</th>
+            <th>Δ vs Node</th>
+            <th>p50 ms</th>
+            <th>p90 ms</th>
+            <th>p99 ms</th>
+            <th>max ms</th>
+            <th>成功率</th>
+            <th>RSS 峰值</th>
+            <th>RSS 均值</th>
+            <th>CPU ms/req</th>
+            <th>Δ CPU</th>
+            <th>輪數</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="rt-node">
+            <td><code>www.health</code></td>
+            <td>Node</td>
+            <td class="num">4,392</td>
+            <td class="num">—</td>
+            <td class="num">14.2</td>
+            <td class="num">17.2</td>
+            <td class="num">23.6</td>
+            <td class="num">161</td>
+            <td class="num">100.00%</td>
+            <td class="num">547 MB</td>
+            <td class="num">535 MB</td>
+            <td class="num">0.304</td>
+            <td class="num">—</td>
+            <td class="num"><small>4392 / 4072 / 4576</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td class="num">6,139</td>
+            <td class="num pos">+40%</td>
+            <td class="num">10.0</td>
+            <td class="num">12.8</td>
+            <td class="num">18.6</td>
+            <td class="num">38</td>
+            <td class="num">100.00%</td>
+            <td class="num">414 MB</td>
+            <td class="num">394 MB</td>
+            <td class="num">0.218</td>
+            <td class="num pos">-28%</td>
+            <td class="num"><small>6059 / 6139 / 6683</small></td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>www.home</code></td>
+            <td>Node</td>
+            <td class="num">560</td>
+            <td class="num">—</td>
+            <td class="num">112.5</td>
+            <td class="num">122.7</td>
+            <td class="num">142.0</td>
+            <td class="num">551</td>
+            <td class="num">100.00%</td>
+            <td class="num">710 MB</td>
+            <td class="num">662 MB</td>
+            <td class="num">2.832</td>
+            <td class="num">—</td>
+            <td class="num"><small>560 / 556 / 576</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td class="num">898</td>
+            <td class="num pos">+60%</td>
+            <td class="num">70.3</td>
+            <td class="num">82.3</td>
+            <td class="num">109.2</td>
+            <td class="num">155</td>
+            <td class="num">100.00%</td>
+            <td class="num">605 MB</td>
+            <td class="num">579 MB</td>
+            <td class="num">2.141</td>
+            <td class="num pos">-24%</td>
+            <td class="num"><small>898 / 861 / 936</small></td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>www.login</code></td>
+            <td>Node</td>
+            <td class="num">471</td>
+            <td class="num">—</td>
+            <td class="num">134.2</td>
+            <td class="num">144.8</td>
+            <td class="num">159.0</td>
+            <td class="num">612</td>
+            <td class="num">100.00%</td>
+            <td class="num">637 MB</td>
+            <td class="num">631 MB</td>
+            <td class="num">3.347</td>
+            <td class="num">—</td>
+            <td class="num"><small>471 / 463 / 473</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td class="num">754</td>
+            <td class="num pos">+60%</td>
+            <td class="num">84.2</td>
+            <td class="num">100.0</td>
+            <td class="num">117.3</td>
+            <td class="num">233</td>
+            <td class="num">100.00%</td>
+            <td class="num">613 MB</td>
+            <td class="num">596 MB</td>
+            <td class="num">2.449</td>
+            <td class="num pos">-27%</td>
+            <td class="num"><small>747 / 754 / 779</small></td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>www.static</code></td>
+            <td>Node</td>
+            <td class="num">13,197</td>
+            <td class="num">—</td>
+            <td class="num">4.4</td>
+            <td class="num">6.7</td>
+            <td class="num">10.6</td>
+            <td class="num">70</td>
+            <td class="num">100.00%</td>
+            <td class="num">661 MB</td>
+            <td class="num">653 MB</td>
+            <td class="num">0.364</td>
+            <td class="num">—</td>
+            <td class="num"><small>12257 / 13288 / 13197</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td class="num">16,197</td>
+            <td class="num pos">+23%</td>
+            <td class="num">3.6</td>
+            <td class="num">5.3</td>
+            <td class="num">9.0</td>
+            <td class="num">47</td>
+            <td class="num">100.00%</td>
+            <td class="num">636 MB</td>
+            <td class="num">622 MB</td>
+            <td class="num">0.328</td>
+            <td class="num pos">-10%</td>
+            <td class="num"><small>16111 / 16197 / 16955</small></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="grid2">
+        <div class="chart" id="chart-rps-www"></div>
+        <div class="chart" id="chart-lat-www"></div>
+      </div>
+
+      <h3>4.3 <code>admin</code></h3>
+      <table class="data">
+        <thead>
+          <tr>
+            <th>場景</th>
+            <th>runtime</th>
+            <th>req/s</th>
+            <th>Δ vs Node</th>
+            <th>p50 ms</th>
+            <th>p90 ms</th>
+            <th>p99 ms</th>
+            <th>max ms</th>
+            <th>成功率</th>
+            <th>RSS 峰值</th>
+            <th>RSS 均值</th>
+            <th>CPU ms/req</th>
+            <th>Δ CPU</th>
+            <th>輪數</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="rt-node">
+            <td><code>admin.health</code></td>
+            <td>Node</td>
+            <td class="num">2,980</td>
+            <td class="num">—</td>
+            <td class="num">21.1</td>
+            <td class="num">24.8</td>
+            <td class="num">33.7</td>
+            <td class="num">211</td>
+            <td class="num">100.00%</td>
+            <td class="num">668 MB</td>
+            <td class="num">647 MB</td>
+            <td class="num">0.439</td>
+            <td class="num">—</td>
+            <td class="num"><small>3001 / 2889 / 2980</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td class="num">4,176</td>
+            <td class="num pos">+40%</td>
+            <td class="num">14.2</td>
+            <td class="num">20.2</td>
+            <td class="num">28.9</td>
+            <td class="num">42</td>
+            <td class="num">100.00%</td>
+            <td class="num">557 MB</td>
+            <td class="num">517 MB</td>
+            <td class="num">0.308</td>
+            <td class="num pos">-30%</td>
+            <td class="num"><small>4176 / 4156 / 4281</small></td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>admin.login</code></td>
+            <td>Node</td>
+            <td class="num">89</td>
+            <td class="num">—</td>
+            <td class="num">711.0</td>
+            <td class="num">755.7</td>
+            <td class="num">2100.0</td>
+            <td class="num">2,829</td>
+            <td class="num">100.00%</td>
+            <td class="num">905 MB</td>
+            <td class="num">863 MB</td>
+            <td class="num">15.720</td>
+            <td class="num">—</td>
+            <td class="num"><small>89 / 90 / 87</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td class="num">132</td>
+            <td class="num pos">+48%</td>
+            <td class="num">487.6</td>
+            <td class="num">571.7</td>
+            <td class="num">587.8</td>
+            <td class="num">920</td>
+            <td class="num">100.00%</td>
+            <td class="num">1029 MB</td>
+            <td class="num">970 MB</td>
+            <td class="num">11.287</td>
+            <td class="num pos">-28%</td>
+            <td class="num"><small>132 / 128 / 132</small></td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>admin.redirect</code></td>
+            <td>Node</td>
+            <td class="num">238</td>
+            <td class="num">—</td>
+            <td class="num">264.2</td>
+            <td class="num">286.3</td>
+            <td class="num">377.2</td>
+            <td class="num">1,144</td>
+            <td class="num">100.00%</td>
+            <td class="num">901 MB</td>
+            <td class="num">897 MB</td>
+            <td class="num">6.300</td>
+            <td class="num">—</td>
+            <td class="num"><small>239 / 238 / 236</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td class="num">350</td>
+            <td class="num pos">+47%</td>
+            <td class="num">181.2</td>
+            <td class="num">202.0</td>
+            <td class="num">222.8</td>
+            <td class="num">371</td>
+            <td class="num">100.00%</td>
+            <td class="num">1039 MB</td>
+            <td class="num">972 MB</td>
+            <td class="num">4.590</td>
+            <td class="num pos">-27%</td>
+            <td class="num"><small>363 / 324 / 350</small></td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>admin.static</code></td>
+            <td>Node</td>
+            <td class="num">2,578</td>
+            <td class="num">—</td>
+            <td class="num">24.3</td>
+            <td class="num">26.7</td>
+            <td class="num">32.3</td>
+            <td class="num">52</td>
+            <td class="num">100.00%</td>
+            <td class="num">901 MB</td>
+            <td class="num">889 MB</td>
+            <td class="num">1.838</td>
+            <td class="num">—</td>
+            <td class="num"><small>2578 / 2601 / 2567</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td class="num">4,576</td>
+            <td class="num pos">+78%</td>
+            <td class="num">12.5</td>
+            <td class="num">21.3</td>
+            <td class="num">34.2</td>
+            <td class="num">77</td>
+            <td class="num">100.00%</td>
+            <td class="num">927 MB</td>
+            <td class="num">913 MB</td>
+            <td class="num">1.367</td>
+            <td class="num pos">-26%</td>
+            <td class="num"><small>5024 / 4576 / 4269</small></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="grid2">
+        <div class="chart" id="chart-rps-admin"></div>
+        <div class="chart" id="chart-lat-admin"></div>
+      </div>
+      <h3>4.4 觀察</h3>
+      <ul>
+        <li>
+          <b>12 個場景 Bun 全部領先</b>，幅度 +23% ～ +78%。最小的是靜態檔
+          serve（www.static +23%）與純 middleware 路徑（api.guard400
+          +24%），最大的是 SSR 頁與 Prisma 重查詢（www.home +60%、www.login
+          +60%、api.home +59%、admin.static +78%）。
+        </li>
+        <li>
+          <b>p50 幾乎都降 30–40%</b>；p99 多數同步下降，但有兩個例外——api.topics
+          與 api.guard400 的 Bun p99 反而高於 Node（38.5 vs 31.0 ms、34.8 vs
+          16.8 ms）。看三輪原始數據，這來自 Bun 偶發的 GC 停頓（單輪 p99 跳到
+          35–38 ms），均值與 p90 仍是 Bun 更好。高吞吐小回包場景下 JSC 的 full
+          GC 比 V8 的增量 GC 更「尖」。
+        </li>
+        <li>
+          api.home（Prisma 多查詢 + 組裝）在 c=64 下 Node p50 406 ms、Bun 256
+          ms；這個場景 CPU ms/req 差 40%，說明 Prisma client 的 JS 側（query
+          編譯、結果 mapping）在 JSC 上明顯更省。
+        </li>
+        <li>
+          admin.login 是最重的 SSR（antd 樹 + next-intl，~200 KB HTML）：Node
+          只有 89 req/s、p99 2,100 ms（已出現 2 s 級長尾），Bun 132 req/s、p99
+          588 ms。這是「單執行緒 React SSR」的典型 CPU bound 場景，runtime 的
+          JIT 與字串拼接效率直接決定上限。
+        </li>
+        <li>
+          admin.static 的 Bun 領先 +78% 但 www.static 只有 +23%：兩者都是 Next
+          的靜態檔路徑，差別是 admin 的 chunk 是 110 KB、www 的是 5.6 KB；見
+          §8，裸 <code>fs.createReadStream</code> 串流 Bun 反而略慢，Next
+          的靜態檔走的是另一條（讀入 Buffer 後整塊送）路徑，Bun 在大 Buffer
+          寫出上佔優。
+        </li>
+      </ul>
+
+      <h2 id="memory">5. 記憶體</h2>
+      <h3>5.1 壓測期間 RSS 峰值</h3>
+      <div class="chart" id="chart-rss"></div>
+      <ul>
+        <li>
+          api / www 的 8 個場景，Bun 峰值低 4～24%（api.health 576 → 441
+          MB、api.home 778 → 628 MB）。
+        </li>
+        <li>
+          admin 的 SSR 場景反過來：admin.login Node 905 MB、Bun 1029
+          MB（+14%）；c=256 時 Bun 衝到 1782 MB，Node 838 MB。Bun 在 SSR
+          大量短生命週期字串 / 物件的分配模式下，heap 增長得比 V8 的分代 GC
+          更激進——它用更多記憶體換了 +37% 的吞吐與沒有 9 s 長尾。
+        </li>
+      </ul>
+      <h3>5.2 壓測結束後的回收行為</h3>
+      <table class="data">
+        <thead>
+          <tr>
+            <th>app</th>
+            <th>runtime</th>
+            <th>條件</th>
+            <th>0s</th>
+            <th>10s</th>
+            <th>30s</th>
+            <th>60s</th>
+            <th>90s</th>
+            <th>120s</th>
+            <th>峰值 → 終值</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="rt-node">
+            <td><code>www</code></td>
+            <td>Node</td>
+            <td>壓測後 idle，65s 起 5 qps 涓流</td>
+            <td class="num">635</td>
+            <td class="num">351</td>
+            <td class="num">351</td>
+            <td class="num">351</td>
+            <td class="num">360</td>
+            <td class="num">367</td>
+            <td class="num pos">-42%</td>
+          </tr>
+          <tr class="rt-bun">
+            <td><code>www</code></td>
+            <td>Bun</td>
+            <td>壓測後 idle，65s 起 5 qps 涓流</td>
+            <td class="num">627</td>
+            <td class="num">627</td>
+            <td class="num">627</td>
+            <td class="num">627</td>
+            <td class="num">631</td>
+            <td class="num">631</td>
+            <td class="num flat">+1%</td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>api</code></td>
+            <td>Node</td>
+            <td>壓測後完全 idle</td>
+            <td class="num">786</td>
+            <td class="num">388</td>
+            <td class="num">388</td>
+            <td class="num">274</td>
+            <td class="num">274</td>
+            <td class="num">274</td>
+            <td class="num pos">-65%</td>
+          </tr>
+          <tr class="rt-bun">
+            <td><code>api</code></td>
+            <td>Bun</td>
+            <td>壓測後完全 idle</td>
+            <td class="num">583</td>
+            <td class="num">495</td>
+            <td class="num">328</td>
+            <td class="num">60</td>
+            <td class="num">60</td>
+            <td class="num">199</td>
+            <td class="num pos">-66%</td>
+          </tr>
+          <tr class="rt-bun-smol">
+            <td><code>api</code></td>
+            <td>Bun --smol</td>
+            <td>壓測後完全 idle</td>
+            <td class="num">602</td>
+            <td class="num">594</td>
+            <td class="num">496</td>
+            <td class="num">438</td>
+            <td class="num">381</td>
+            <td class="num">381</td>
+            <td class="num pos">-37%</td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>www</code></td>
+            <td>Node</td>
+            <td>壓測後完全 idle</td>
+            <td class="num">589</td>
+            <td class="num">314</td>
+            <td class="num">311</td>
+            <td class="num">113</td>
+            <td class="num">113</td>
+            <td class="num">113</td>
+            <td class="num pos">-81%</td>
+          </tr>
+          <tr class="rt-bun">
+            <td><code>www</code></td>
+            <td>Bun</td>
+            <td>壓測後完全 idle</td>
+            <td class="num">653</td>
+            <td class="num">653</td>
+            <td class="num">653</td>
+            <td class="num">652</td>
+            <td class="num">652</td>
+            <td class="num">652</td>
+            <td class="num flat">-0%</td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>admin</code></td>
+            <td>Node</td>
+            <td>壓測後完全 idle</td>
+            <td class="num">890</td>
+            <td class="num">519</td>
+            <td class="num">519</td>
+            <td class="num">519</td>
+            <td class="num">519</td>
+            <td class="num">—</td>
+            <td class="num pos">-42%</td>
+          </tr>
+          <tr class="rt-bun">
+            <td><code>admin</code></td>
+            <td>Bun</td>
+            <td>壓測後完全 idle</td>
+            <td class="num">1000</td>
+            <td class="num">1000</td>
+            <td class="num">1000</td>
+            <td class="num">1000</td>
+            <td class="num">1000</td>
+            <td class="num">—</td>
+            <td class="num flat">-0%</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="chart" id="chart-idle"></div>
+      <div class="warn">
+        <b>這是兩個 runtime 最本質的行為差異。</b>Node（V8）有 idle-time GC /
+        memory reducer：壓測停止 10 s 內 RSS 回落約 45–55%，50 s 後回落到峰值的
+        20–35% 並穩定。Bun（JavaScriptCore）的 GC 由<b>分配量</b>驅動：www /
+        admin 在完全 idle 下 RSS 停在峰值 ≥ 90–120 s 一動不動；給 5 qps
+        的涓流流量 55 s 也不夠觸發回收。api 的 Bun 在 45 s 後突然掉到 34–60
+        MB（比 Node 的穩態還低一截），推測是 Prisma / pg keep-alive
+        等背景活動累積到觸發 full GC——回收「會發生」但時機不可預期。
+      </div>
+      <p>這對部署的含義：</p>
+      <ul>
+        <li>
+          容器 memory limit 必須按<b>峰值</b>設，不能按「平常看到的穩態」設；Bun
+          的穩態就是上一個峰值。
+        </li>
+        <li>
+          以記憶體為指標的 HPA 在 Bun 上會失真：流量退去後 RSS 不降，HPA
+          不會縮容。應以 CPU 或 RPS 為指標。
+        </li>
+        <li>
+          多 pod 共節點的 overcommit 餘裕變小：Node 的 pod
+          在低谷會把記憶體讓出來，Bun 不會。
+        </li>
+        <li>
+          <code>bun --smol</code>（低記憶體模式）在 api 上實測：吞吐
+          −2～−6%，峰值沒降，回收反而更慢（120 s 後仍 381
+          MB）。本倉庫的工作負載下<b>不建議</b>開。
+        </li>
+      </ul>
+
+      <h2 id="cpu">6. CPU 效率（每請求 CPU 毫秒）</h2>
+      <div class="chart" id="chart-cpu"></div>
+      <p>
+        這是本實驗最穩定、最能跨環境外推的指標。12 個 Next 場景 Bun 每請求 CPU
+        時間中位降 27%；降幅最大的是 api.home（9.130 → 5.496
+        ms，-40%）、admin.login（15.720 → 11.287 ms）、api.health（0.410 → 0.287
+        ms）。換算成容量：同樣 1 個 vCPU 的 pod，admin 登入頁 Node 理論上限約 64
+        req/s，Bun 約 89 req/s。
+      </p>
+      <p>
+        注意 admin 的 CPU ms/req 在所有場景都比 api / www 高一個量級（health
+        都要 0.439 vs 0.410 ms）：admin 的 <code>proxy.ts</code> 對每個請求跑
+        impersonation audit + cookie 處理，且 matcher 是
+        <code>/:path*</code>（含靜態檔）。這是應用層的成本，跟 runtime
+        無關，但值得另開 issue 看 matcher 能否排除 <code>_next/static</code>。
+      </p>
+
+      <h2 id="sweep">7. 併發擴展（c=16 / 64 / 256）</h2>
+      <table class="data">
+        <thead>
+          <tr>
+            <th>場景</th>
+            <th>runtime</th>
+            <th>c</th>
+            <th>req/s</th>
+            <th>Δ vs Node</th>
+            <th>p50 ms</th>
+            <th>p90 ms</th>
+            <th>p99 ms</th>
+            <th>max ms</th>
+            <th>成功率</th>
+            <th>RSS 峰值</th>
+            <th>RSS 均值</th>
+            <th>CPU ms/req</th>
+            <th>Δ CPU</th>
+            <th>輪數</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="rt-node">
+            <td><code>admin.login</code></td>
+            <td>Node</td>
+            <td>16</td>
+            <td class="num">78</td>
+            <td class="num">—</td>
+            <td class="num">202.2</td>
+            <td class="num">218.5</td>
+            <td class="num">305.5</td>
+            <td class="num">414</td>
+            <td class="num">100.00%</td>
+            <td class="num">901 MB</td>
+            <td class="num">764 MB</td>
+            <td class="num">17.043</td>
+            <td class="num">—</td>
+            <td class="num"><small>79 / 78</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td>16</td>
+            <td class="num">103</td>
+            <td class="num pos">+31%</td>
+            <td class="num">144.3</td>
+            <td class="num">208.0</td>
+            <td class="num">265.9</td>
+            <td class="num">465</td>
+            <td class="num">100.00%</td>
+            <td class="num">685 MB</td>
+            <td class="num">622 MB</td>
+            <td class="num">13.568</td>
+            <td class="num pos">-20%</td>
+            <td class="num"><small>92 / 113</small></td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>admin.login</code></td>
+            <td>Node</td>
+            <td>64</td>
+            <td class="num">89</td>
+            <td class="num">—</td>
+            <td class="num">711.0</td>
+            <td class="num">755.7</td>
+            <td class="num">2100.0</td>
+            <td class="num">2,829</td>
+            <td class="num">100.00%</td>
+            <td class="num">905 MB</td>
+            <td class="num">863 MB</td>
+            <td class="num">15.720</td>
+            <td class="num">—</td>
+            <td class="num"><small>89 / 90 / 87</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td>64</td>
+            <td class="num">132</td>
+            <td class="num pos">+48%</td>
+            <td class="num">487.6</td>
+            <td class="num">571.7</td>
+            <td class="num">587.8</td>
+            <td class="num">920</td>
+            <td class="num">100.00%</td>
+            <td class="num">1029 MB</td>
+            <td class="num">970 MB</td>
+            <td class="num">11.287</td>
+            <td class="num pos">-28%</td>
+            <td class="num"><small>132 / 128 / 132</small></td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>admin.login</code></td>
+            <td>Node</td>
+            <td>256</td>
+            <td class="num">104</td>
+            <td class="num">—</td>
+            <td class="num">1248.4</td>
+            <td class="num">2701.0</td>
+            <td class="num">9082.2</td>
+            <td class="num">9,972</td>
+            <td class="num neg">94.87%<br /><small>timeout×80</small></td>
+            <td class="num">838 MB</td>
+            <td class="num">724 MB</td>
+            <td class="num">18.433</td>
+            <td class="num">—</td>
+            <td class="num"><small>104 / 103</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td>256</td>
+            <td class="num">141</td>
+            <td class="num pos">+37%</td>
+            <td class="num">1868.6</td>
+            <td class="num">2798.7</td>
+            <td class="num">2803.3</td>
+            <td class="num">2,814</td>
+            <td class="num">100.00%</td>
+            <td class="num">1782 MB</td>
+            <td class="num">1383 MB</td>
+            <td class="num">12.859</td>
+            <td class="num pos">-30%</td>
+            <td class="num"><small>141 / 142</small></td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>www.login</code></td>
+            <td>Node</td>
+            <td>16</td>
+            <td class="num">419</td>
+            <td class="num">—</td>
+            <td class="num">37.1</td>
+            <td class="num">42.8</td>
+            <td class="num">58.5</td>
+            <td class="num">120</td>
+            <td class="num">100.00%</td>
+            <td class="num">588 MB</td>
+            <td class="num">573 MB</td>
+            <td class="num">3.712</td>
+            <td class="num">—</td>
+            <td class="num"><small>418 / 421</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td>16</td>
+            <td class="num">662</td>
+            <td class="num pos">+58%</td>
+            <td class="num">23.6</td>
+            <td class="num">29.2</td>
+            <td class="num">40.0</td>
+            <td class="num">71</td>
+            <td class="num">100.00%</td>
+            <td class="num">479 MB</td>
+            <td class="num">440 MB</td>
+            <td class="num">2.763</td>
+            <td class="num pos">-26%</td>
+            <td class="num"><small>665 / 659</small></td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>www.login</code></td>
+            <td>Node</td>
+            <td>64</td>
+            <td class="num">471</td>
+            <td class="num">—</td>
+            <td class="num">134.2</td>
+            <td class="num">144.8</td>
+            <td class="num">159.0</td>
+            <td class="num">612</td>
+            <td class="num">100.00%</td>
+            <td class="num">637 MB</td>
+            <td class="num">631 MB</td>
+            <td class="num">3.347</td>
+            <td class="num">—</td>
+            <td class="num"><small>471 / 463 / 473</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td>64</td>
+            <td class="num">754</td>
+            <td class="num pos">+60%</td>
+            <td class="num">84.2</td>
+            <td class="num">100.0</td>
+            <td class="num">117.3</td>
+            <td class="num">233</td>
+            <td class="num">100.00%</td>
+            <td class="num">613 MB</td>
+            <td class="num">596 MB</td>
+            <td class="num">2.449</td>
+            <td class="num pos">-27%</td>
+            <td class="num"><small>747 / 754 / 779</small></td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>www.login</code></td>
+            <td>Node</td>
+            <td>256</td>
+            <td class="num">428</td>
+            <td class="num">—</td>
+            <td class="num">522.1</td>
+            <td class="num">608.6</td>
+            <td class="num">5851.7</td>
+            <td class="num">8,317</td>
+            <td class="num">100.00%</td>
+            <td class="num">731 MB</td>
+            <td class="num">649 MB</td>
+            <td class="num">4.002</td>
+            <td class="num">—</td>
+            <td class="num"><small>452 / 403</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td>256</td>
+            <td class="num">652</td>
+            <td class="num pos">+52%</td>
+            <td class="num">364.0</td>
+            <td class="num">568.4</td>
+            <td class="num">853.0</td>
+            <td class="num">1,612</td>
+            <td class="num">100.00%</td>
+            <td class="num">918 MB</td>
+            <td class="num">801 MB</td>
+            <td class="num">2.867</td>
+            <td class="num pos">-28%</td>
+            <td class="num"><small>537 / 767</small></td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>api.home</code></td>
+            <td>Node</td>
+            <td>16</td>
+            <td class="num">155</td>
+            <td class="num">—</td>
+            <td class="num">102.1</td>
+            <td class="num">124.3</td>
+            <td class="num">145.3</td>
+            <td class="num">251</td>
+            <td class="num">100.00%</td>
+            <td class="num">564 MB</td>
+            <td class="num">550 MB</td>
+            <td class="num">8.815</td>
+            <td class="num">—</td>
+            <td class="num"><small>155 / 155</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td>16</td>
+            <td class="num">248</td>
+            <td class="num pos">+60%</td>
+            <td class="num">64.8</td>
+            <td class="num">79.1</td>
+            <td class="num">94.8</td>
+            <td class="num">119</td>
+            <td class="num">100.00%</td>
+            <td class="num">469 MB</td>
+            <td class="num">442 MB</td>
+            <td class="num">5.157</td>
+            <td class="num pos">-42%</td>
+            <td class="num"><small>251 / 245</small></td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>api.home</code></td>
+            <td>Node</td>
+            <td>64</td>
+            <td class="num">160</td>
+            <td class="num">—</td>
+            <td class="num">406.4</td>
+            <td class="num">431.1</td>
+            <td class="num">833.6</td>
+            <td class="num">1,518</td>
+            <td class="num">100.00%</td>
+            <td class="num">778 MB</td>
+            <td class="num">750 MB</td>
+            <td class="num">9.130</td>
+            <td class="num">—</td>
+            <td class="num"><small>157 / 161 / 160</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td>64</td>
+            <td class="num">253</td>
+            <td class="num pos">+59%</td>
+            <td class="num">255.7</td>
+            <td class="num">281.4</td>
+            <td class="num">300.2</td>
+            <td class="num">338</td>
+            <td class="num">100.00%</td>
+            <td class="num">628 MB</td>
+            <td class="num">619 MB</td>
+            <td class="num">5.496</td>
+            <td class="num pos">-40%</td>
+            <td class="num"><small>253 / 243 / 254</small></td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>api.home</code></td>
+            <td>Node</td>
+            <td>256</td>
+            <td class="num">172</td>
+            <td class="num">—</td>
+            <td class="num">1546.4</td>
+            <td class="num">2894.9</td>
+            <td class="num">6617.8</td>
+            <td class="num">7,100</td>
+            <td class="num">100.00%</td>
+            <td class="num">734 MB</td>
+            <td class="num">642 MB</td>
+            <td class="num">9.936</td>
+            <td class="num">—</td>
+            <td class="num"><small>175 / 176 / 170 / 169</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td>256</td>
+            <td class="num">287</td>
+            <td class="num pos">+66%</td>
+            <td class="num">960.7</td>
+            <td class="num">990.5</td>
+            <td class="num">1010.3</td>
+            <td class="num">3,584</td>
+            <td class="num">100.00%</td>
+            <td class="num">817 MB</td>
+            <td class="num">767 MB</td>
+            <td class="num">5.571</td>
+            <td class="num pos">-44%</td>
+            <td class="num"><small>296 / 293 / 281 / 116</small></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="grid2">
+        <div class="chart" id="chart-sweep-rps"></div>
+        <div class="chart" id="chart-sweep-p99"></div>
+      </div>
+      <ul>
+        <li>
+          <b>c=16 → 64 吞吐幾乎不增長</b>（api.home 155 → 160、www.login 419 →
+          471）：這三個場景在 c=16 就已經打滿單執行緒事件迴圈（或 DB
+          pool），之後只是排隊變長。兩個 runtime 的「飽和吞吐」差距就是 §4
+          的數字。
+        </li>
+        <li>
+          <b>c=256 下 Node 的長尾崩壞</b>：api.home p99 6,618 ms、www.login p99
+          5,852 ms、admin.login p99 9,082 ms 且 80 條連線 5 s 內建不起來（oha
+          connect-timeout）、成功率 94.9%。Bun 同條件 p99 1,010 / 853 / 2,803
+          ms，成功率 100%。Node 在過載時 accept 隊列被 SSR 工作餓死，Bun
+          的排程在過載下更公平。
+        </li>
+        <li>
+          <b>但 Bun 也不是沒有抖動</b>：api.home c=256 共 4 輪，有 1
+          輪吞吐腰斬到 116 req/s（p50 2.6 s），重跑 2 輪未再現（296 / 293 / 281
+          / 116）。中位數仍是 Bun 領先 +66%，但生產上需要觀察 Bun 在 DB pool
+          飽和時的尾部行為。
+        </li>
+        <li>admin.login c=256 的代價：Bun RSS 峰值 1782 MB（Node 838 MB）。</li>
+      </ul>
+
+      <h2 id="baseline">8. 裸 <code>node:http</code> 基準（去掉 Next）</h2>
+      <table class="data">
+        <thead>
+          <tr>
+            <th>場景</th>
+            <th>runtime</th>
+            <th>req/s</th>
+            <th>Δ vs Node</th>
+            <th>p50 ms</th>
+            <th>p90 ms</th>
+            <th>p99 ms</th>
+            <th>max ms</th>
+            <th>成功率</th>
+            <th>RSS 峰值</th>
+            <th>RSS 均值</th>
+            <th>CPU ms/req</th>
+            <th>Δ CPU</th>
+            <th>輪數</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="rt-node">
+            <td><code>baseline.json</code></td>
+            <td>Node</td>
+            <td class="num">82,623</td>
+            <td class="num">—</td>
+            <td class="num">0.8</td>
+            <td class="num">0.8</td>
+            <td class="num">1.5</td>
+            <td class="num">64</td>
+            <td class="num">100.00%</td>
+            <td class="num">93 MB</td>
+            <td class="num">86 MB</td>
+            <td class="num">0.012</td>
+            <td class="num">—</td>
+            <td class="num"><small>82623 / 66425 / 82781</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td class="num">96,750</td>
+            <td class="num pos">+17%</td>
+            <td class="num">0.6</td>
+            <td class="num">0.8</td>
+            <td class="num">1.4</td>
+            <td class="num">52</td>
+            <td class="num">100.00%</td>
+            <td class="num">73 MB</td>
+            <td class="num">67 MB</td>
+            <td class="num">0.011</td>
+            <td class="num pos">-13%</td>
+            <td class="num"><small>96750 / 97473 / 88833</small></td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>baseline.static</code></td>
+            <td>Node</td>
+            <td class="num">14,097</td>
+            <td class="num">—</td>
+            <td class="num">4.3</td>
+            <td class="num">5.9</td>
+            <td class="num">7.2</td>
+            <td class="num">59</td>
+            <td class="num">100.00%</td>
+            <td class="num">283 MB</td>
+            <td class="num">258 MB</td>
+            <td class="num">0.170</td>
+            <td class="num">—</td>
+            <td class="num"><small>14180 / 10484 / 14097</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td class="num">13,157</td>
+            <td class="num neg">-7%</td>
+            <td class="num">4.7</td>
+            <td class="num">6.3</td>
+            <td class="num">9.6</td>
+            <td class="num">29</td>
+            <td class="num">100.00%</td>
+            <td class="num">152 MB</td>
+            <td class="num">140 MB</td>
+            <td class="num">0.279</td>
+            <td class="num neg">+64%</td>
+            <td class="num"><small>12948 / 13157 / 14037</small></td>
+          </tr>
+          <tr class="rt-node">
+            <td><code>baseline.json-work</code></td>
+            <td>Node</td>
+            <td class="num">14,110</td>
+            <td class="num">—</td>
+            <td class="num">4.4</td>
+            <td class="num">4.8</td>
+            <td class="num">8.9</td>
+            <td class="num">146</td>
+            <td class="num">100.00%</td>
+            <td class="num">373 MB</td>
+            <td class="num">373 MB</td>
+            <td class="num">0.070</td>
+            <td class="num">—</td>
+            <td class="num"><small>14110 / 13766 / 14159</small></td>
+          </tr>
+          <tr class="rt-bun">
+            <td></td>
+            <td>Bun</td>
+            <td class="num">22,634</td>
+            <td class="num pos">+60%</td>
+            <td class="num">2.8</td>
+            <td class="num">3.3</td>
+            <td class="num">5.6</td>
+            <td class="num">18</td>
+            <td class="num">100.00%</td>
+            <td class="num">153 MB</td>
+            <td class="num">153 MB</td>
+            <td class="num">0.048</td>
+            <td class="num pos">-31%</td>
+            <td class="num"><small>22077 / 22634 / 23515</small></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="chart" id="chart-baseline"></div>
+      <ul>
+        <li>
+          hello JSON：Bun 96,750 vs Node 82,623 req/s（+17%）——純 HTTP 解析 +
+          寫出，Bun 的 <code>node:http</code> 相容層本身只快不到兩成。
+        </li>
+        <li>
+          每請求組 20 筆 feed-like 物件再 stringify：Bun +60%。差距從 17% 跳到
+          60%，說明
+          <b
+            >Next 場景的領先主要來自 JS 執行（物件分配 / JSON / 字串）而不是
+            HTTP 棧</b
+          >。
+        </li>
+        <li>
+          <code>fs.createReadStream().pipe(res)</code> 串流 110 KB：Bun
+          <b>-7%</b>、CPU ms/req 高 64%。Bun 的 Node stream 相容層是 JS
+          實作，Node 的是原生 libuv 路徑——<b>這是本次唯一 Bun 輸的項目</b>。Next
+          的靜態檔不走這條路所以 §4 沒反映出來，但如果將來有自己寫 stream pipe
+          的 route（大檔下載 / proxy），要留意。
+        </li>
+        <li>
+          記憶體在裸 server 下與 Next 情況相反：Node 跑完三個場景停在 373
+          MB（Buffer / external memory 不急著還），Bun 只有 77 MB。Bun 的高 RSS
+          問題是 Next / React 的分配模式與 JSC GC 策略的交互作用，不是 runtime
+          天生吃記憶體。
+        </li>
+      </ul>
+
+      <h2 id="micro">
+        9. Micro-benchmark（同一份 bundle，5 輪中位，2 次取中位）
+      </h2>
+      <table class="data">
+        <thead>
+          <tr>
+            <th>項目</th>
+            <th>Node ops/s</th>
+            <th>Bun ops/s</th>
+            <th>Bun / Node</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="group">
+            <td colspan="4">字串 / regex（本倉庫純函式）</td>
+          </tr>
+          <tr>
+            <td><code>http-guard.findMalformedUrlInput</code></td>
+            <td class="num">1,328,658</td>
+            <td class="num">1,261,375</td>
+            <td class="num neg">0.95×</td>
+          </tr>
+          <tr>
+            <td><code>http-guard.isMissingIidHeader</code></td>
+            <td class="num">138,853,157</td>
+            <td class="num">194,731,542</td>
+            <td class="num pos">1.40×</td>
+          </tr>
+          <tr>
+            <td><code>types.normalizeEmail</code></td>
+            <td class="num">12,343,578</td>
+            <td class="num">12,943,361</td>
+            <td class="num pos">1.05×</td>
+          </tr>
+          <tr>
+            <td><code>types.parseMediaUri</code></td>
+            <td class="num">2,683,706</td>
+            <td class="num">3,274,654</td>
+            <td class="num pos">1.22×</td>
+          </tr>
+          <tr>
+            <td><code>types.mediaTypeFromUri</code></td>
+            <td class="num">11,632,938</td>
+            <td class="num">15,216,012</td>
+            <td class="num pos">1.31×</td>
+          </tr>
+          <tr>
+            <td><code>types.pickVideoVariant</code></td>
+            <td class="num">29,639,493</td>
+            <td class="num">26,335,527</td>
+            <td class="num neg">0.89×</td>
+          </tr>
+          <tr>
+            <td><code>types.sanitizeCommentContent</code></td>
+            <td class="num">2,215,831</td>
+            <td class="num">2,870,853</td>
+            <td class="num pos">1.30×</td>
+          </tr>
+          <tr>
+            <td><code>types.extractMentionHandles</code></td>
+            <td class="num">3,421,374</td>
+            <td class="num">4,395,056</td>
+            <td class="num pos">1.28×</td>
+          </tr>
+          <tr class="group">
+            <td colspan="4">Web 標準 API</td>
+          </tr>
+          <tr>
+            <td><code>web.URL+searchParams</code></td>
+            <td class="num">1,995,277</td>
+            <td class="num">2,938,715</td>
+            <td class="num pos">1.47×</td>
+          </tr>
+          <tr>
+            <td><code>web.Headers.get</code></td>
+            <td class="num">1,533,675</td>
+            <td class="num">4,961,325</td>
+            <td class="num pos">3.23×</td>
+          </tr>
+          <tr>
+            <td><code>web.Response.json+text</code></td>
+            <td class="num">488,668</td>
+            <td class="num">3,510,054</td>
+            <td class="num pos">7.18×</td>
+          </tr>
+          <tr>
+            <td><code>web.TextEncoder.encode(1KB)</code></td>
+            <td class="num">2,516,352</td>
+            <td class="num">7,487,497</td>
+            <td class="num pos">2.98×</td>
+          </tr>
+          <tr class="group">
+            <td colspan="4">JSON</td>
+          </tr>
+          <tr>
+            <td><code>json.stringify(feed20)</code></td>
+            <td class="num">49,444</td>
+            <td class="num">91,307</td>
+            <td class="num pos">1.85×</td>
+          </tr>
+          <tr>
+            <td><code>json.parse(feed20)</code></td>
+            <td class="num">26,547</td>
+            <td class="num">74,093</td>
+            <td class="num pos">2.79×</td>
+          </tr>
+          <tr>
+            <td><code>json.build+stringify(feed20)</code></td>
+            <td class="num">24,901</td>
+            <td class="num">44,064</td>
+            <td class="num pos">1.77×</td>
+          </tr>
+          <tr class="group">
+            <td colspan="4">WebCrypto / jose</td>
+          </tr>
+          <tr>
+            <td><code>crypto.subtle.sha256d(hashPassword)</code></td>
+            <td class="num">50,004</td>
+            <td class="num">298,749</td>
+            <td class="num pos">5.97×</td>
+          </tr>
+          <tr>
+            <td><code>crypto.randomUUID</code></td>
+            <td class="num">6,558,531</td>
+            <td class="num">28,570,912</td>
+            <td class="num pos">4.36×</td>
+          </tr>
+          <tr>
+            <td><code>jose.jwtVerify(EdDSA)</code></td>
+            <td class="num">9,948</td>
+            <td class="num">19,760</td>
+            <td class="num pos">1.99×</td>
+          </tr>
+          <tr>
+            <td><code>jose.SignJWT(EdDSA)</code></td>
+            <td class="num">21,178</td>
+            <td class="num">40,942</td>
+            <td class="num pos">1.93×</td>
+          </tr>
+          <tr>
+            <td><code>crypto.subtle.hmac-sha256</code></td>
+            <td class="num">71,895</td>
+            <td class="num">99,359</td>
+            <td class="num pos">1.38×</td>
+          </tr>
+          <tr class="group">
+            <td colspan="4">非同步排程</td>
+          </tr>
+          <tr>
+            <td><code>async.await-chain(10)</code></td>
+            <td class="num">2,367,523</td>
+            <td class="num">4,022,094</td>
+            <td class="num pos">1.70×</td>
+          </tr>
+          <tr>
+            <td><code>async.setImmediate</code></td>
+            <td class="num">62,107</td>
+            <td class="num">2,142,690</td>
+            <td class="num pos">34.50×</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="chart" id="chart-micro"></div>
+      <p><b>解讀：</b></p>
+      <ul>
+        <li>
+          <b>純 JS 字串 / regex 函式互有勝負（0.9～1.4×）</b>：http-guard 的 URL
+          檢查、types 的 media uri 解析、comment 清洗這類本倉庫自己的邏輯，JSC
+          與 V8 的 JIT 打成平手。這部分不是差距來源。
+        </li>
+        <li>
+          <b>Web 標準 API 差距巨大</b>：<code>Headers.get</code> 3.2×、<code
+            >Response.json().text()</code
+          >
+          7.2×、<code>TextEncoder</code> 3.0×、<code>URL</code> 1.5×。Node
+          的這些物件是 undici / 純 JS 實作，Bun 是 Zig 原生。Next App Router 的
+          route handler、middleware、<code>NextResponse</code>
+          全部建構在這幾個物件上，<b
+            >每個請求至少建十幾個 Headers / Request / Response</b
+          >——這是 Next 場景 Bun 領先 25–60% 的第一大來源。
+        </li>
+        <li>
+          <b>JSON 1.8～2.8×</b>：api 回包、Prisma 結果、RSC payload 都是
+          JSON；第二大來源。
+        </li>
+        <li>
+          <b>WebCrypto</b>：SHA-256 6.0×、EdDSA 驗簽 2.0×、<code
+            >randomUUID</code
+          >
+          4.4×。Node 的 <code>crypto.subtle</code> 每次呼叫都要從 JS 進 OpenSSL
+          再回 Promise，Bun 走 BoringSSL 且 Promise 開銷小。api 每個帶 token
+          的請求都 <code>jwtVerify</code>，www 的 better-auth 大量用 HMAC /
+          hash——HMAC 只差 1.4×，所以 better-auth 路徑的收益主要還是來自 Headers
+          / JSON。
+        </li>
+        <li>
+          <b><code>setImmediate</code> 34×</b>：Node 的 setImmediate 必須繞
+          libuv 一輪事件迴圈，Bun
+          幾乎當微任務跑。數字驚人但要小心解讀——它意味著在 Bun 上
+          <code>setImmediate</code> <b>不會</b>把 I/O 讓出來，依賴「setImmediate
+          讓 I/O 先跑」的程式碼（某些 stream backpressure
+          實作）語意會變。本倉庫沒有這種用法，但這是 Node → Bun
+          時最常見的行為差異之一。
+        </li>
+      </ul>
+
+      <h2 id="why">10. 綜合解讀</h2>
+      <ol>
+        <li>
+          <b>差距來自 Next 建構其上的 Web API 與 JSON，不是 HTTP 棧。</b>裸 http
+          hello 只差 17%，加上物件組裝 + JSON 就到 60%；Next 的每個請求要過
+          middleware（Request / Headers / NextResponse）、route handler（URL /
+          Headers / Response.json）、RSC / SSR（大量字串 + JSON），每一層 Bun
+          的原生實作都在省。
+        </li>
+        <li>
+          <b>SSR 是 CPU bound，runtime 的 JIT 效率直接等於容量。</b>admin.login
+          每請求 CPU 從 15.7 ms 降到 11.3 ms，等於同樣核數多扛 1.39× 的流量。
+        </li>
+        <li>
+          <b>過載行為：Node 的尾部更差，Bun 的峰值記憶體更高。</b>c=256 下 Node
+          出現 5–9 s 長尾與連線建立超時；Bun 延遲平穩但 RSS 可到 1.8
+          GB。兩者都該用 nginx / ingress
+          限流擋在前面，但「被打爆時怎麼死」不一樣：Node 慢死、Bun 可能 OOM 死。
+        </li>
+        <li>
+          <b>GC 哲學不同。</b>V8 增量 + idle 回收，RSS 隨流量起伏；JSC
+          分配驅動，RSS
+          階梯式上升、低谷不降。前者對監控友善、後者需要按峰值配額。
+        </li>
+        <li>
+          Bun 在本倉庫的三個服務上沒有相容性問題：server log 零 warning /
+          error，所有場景 HTTP 狀態分布與 Node 一致（含 proxy.ts 的 400、admin
+          的 307、better-auth 的 session 路徑）。
+        </li>
+      </ol>
+
+      <h2 id="risk">11. 風險與需要持續觀察的點</h2>
+      <div class="warn">
+        <ul style="margin: 0">
+          <li>
+            <b>記憶體配額</b>：api / www 已經跑在 Bun 上，若 k8s 的 memory limit
+            是照「平常 RSS」設的，遇到一次流量尖峰後 RSS
+            不會回落，下一次尖峰就可能 OOM。建議 limit ≥ 壓測峰值 × 1.3（api /
+            www 約 1 GB，admin 若切 Bun 至少 2 GB）。
+          </li>
+          <li>
+            <b>HPA 指標</b>：Bun 的 pod 不要用 memory utilization 做縮容判斷。
+          </li>
+          <li>
+            <b>GC 尖刺</b>：高吞吐小回包場景 Bun 的 p99 偶爾高於
+            Node（api.topics / guard400）；若有 p99 SLO 需在生產 APM 上驗證。
+          </li>
+          <li>
+            <b>DB pool 飽和時的抖動</b>：api.home c=256 Bun 4 輪中 1
+            輪吞吐腰斬；pg pool max=10 下的排隊行為值得在 Linux 上再驗。
+          </li>
+          <li>
+            <b>Node stream 相容層較慢</b>：<code
+              >fs.createReadStream().pipe()</code
+            >
+            這條路 Bun 慢 7%、CPU 高 64%；本倉庫目前沒有這種 route，新增大檔串流
+            / proxy 類 route 時要重新評估。
+          </li>
+          <li>
+            <b>setImmediate 語意</b>：Bun 上不會讓出
+            I/O；依賴此行為的第三方套件可能變慢或 starve。
+          </li>
+          <li>
+            <b>平台外推</b>：本次是 macOS；生產 alpine/musl 需在 preview
+            環境用同一 harness（<code>scripts/bench/runtime-bench.ts</code>）打
+            preview pod 複驗，特別是記憶體曲線。
+          </li>
+          <li>
+            <b>版本鎖定</b>：Bun 小版本間效能 / 行為差異比 Node 大，<code
+              >BUN_VERSION</code
+            >
+            升級應視為需要重跑本 benchmark 的變更。
+          </li>
+        </ul>
+      </div>
+
+      <h2 id="advice">12. 建議</h2>
+      <table class="data">
+        <thead>
+          <tr>
+            <th>項目</th>
+            <th>建議</th>
+            <th>依據</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>Apps/api</code> runner</td>
+            <td><b>維持 Bun 1.4.4</b></td>
+            <td>
+              4 場景吞吐 +24%～+59%，CPU/req −26%，壓測峰值 RSS
+              更低；零相容性問題
+            </td>
+          </tr>
+          <tr>
+            <td><code>Apps/www</code> runner</td>
+            <td><b>維持 Bun 1.4.4</b></td>
+            <td>SSR 頁 +60%，p99 降 25–30%；better-auth 路徑無異常</td>
+          </tr>
+          <tr>
+            <td><code>Apps/admin</code> runner</td>
+            <td>
+              <b>建議切 Bun，但先調 memory limit 到 ≥ 2 GB 並在 preview 複驗</b>
+            </td>
+            <td>
+              登入頁 +48% 吞吐、p99 2,100 → 588 ms、c=256 不再有 9 s
+              長尾與連線超時；代價是 RSS 峰值 1029 MB（c=256 1782
+              MB）。內網後台流量低，收益實際有限，若 memory 資源緊可維持 Node
+            </td>
+          </tr>
+          <tr>
+            <td>memory limit（已用 Bun 的 api / www）</td>
+            <td>按壓測峰值 × 1.3 設；request 按 idle RSS × 2</td>
+            <td>§5.2 Bun 低谷不回收</td>
+          </tr>
+          <tr>
+            <td>HPA</td>
+            <td>Bun 的 deployment 用 CPU / RPS，不用 memory</td>
+            <td>§5.2</td>
+          </tr>
+          <tr>
+            <td><code>bun --smol</code></td>
+            <td>不開</td>
+            <td>§5.2：吞吐 −2～6%、峰值不降、回收更慢</td>
+          </tr>
+          <tr>
+            <td>admin <code>proxy.ts</code> matcher</td>
+            <td>
+              另開 issue：排除 <code>_next/static</code> 與
+              <code>/api/health</code>
+            </td>
+            <td>§6：admin 每請求 CPU 比 api 高 4×，靜態檔也過 audit</td>
+          </tr>
+          <tr>
+            <td>benchmark 常態化</td>
+            <td>
+              把 <code>scripts/bench/*</code> 納入倉庫；Bun / Next 升版、或改動
+              proxy.ts / prisma 層時重跑
+            </td>
+            <td>單次 ~40 min，可在 preview 環境跑 Linux 版本</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="repro">13. 復現步驟</h2>
+      <pre>
+brew install oha                                  # Rust 壓測器
+pnpm dev:up                                       # 本機 docker postgres（api / www / admin 三庫）
+# 三個 app 重 build（對齊各自 Dockerfile 的 build:image）
+(cd Apps/api   && pnpm exec next build)
+(cd Apps/www   && pnpm exec next build)
+(cd Apps/admin && pnpm exec next build --webpack)
+# standalone 內補 .next/static（Dockerfile 用 COPY，本機用 symlink）
+for a in api www admin; do ln -sfn ../../../../static Apps/$a/.next/standalone/Apps/$a/.next/static; done
+ln -sfn ../../../../public Apps/admin/.next/standalone/Apps/admin/public
+
+# 主矩陣：每個 app 3 輪 × 2 runtime × 4 場景，c=64 15s（~9 min / app）
+for app in api www admin; do
+  bun scripts/bench/runtime-bench.ts --apps $app --rounds 3 --duration 15 --warmup 3 \
+    --concurrency 64 --startup-rounds 5 --out /tmp/runtime-bench/$app
+done
+# 裸 node:http 基準
+bun scripts/bench/runtime-bench.ts --apps baseline --rounds 3 --duration 10 --startup-rounds 3 --out /tmp/runtime-bench/baseline
+# 併發掃描
+bun scripts/bench/runtime-bench.ts --apps api --scenarios api.home --rounds 2 --duration 10 --concurrency 256 --startup-rounds 0 --out /tmp/runtime-bench/sweep-c256-api
+# 壓測後 idle 記憶體軌跡（可加 --runtimes node,bun,bun-smol、--trickle-qps 5）
+bun scripts/bench/runtime-bench.ts --apps www --scenarios www.health,www.home,www.login --rounds 1 --duration 10 --startup-rounds 0 --idle-watch 120 --out /tmp/runtime-bench/idle-www
+# micro-bench：同一份 bundle 給兩個 runtime
+bun build --target=node scripts/bench/micro-bench.ts --outfile /tmp/runtime-bench/micro-bench.mjs
+node /tmp/runtime-bench/micro-bench.mjs > /tmp/runtime-bench/micro-node-1.jsonl
+node_modules/.pnpm/@oven+bun-darwin-aarch64@1.4.4/node_modules/@oven/bun-darwin-aarch64/bin/bun /tmp/runtime-bench/micro-bench.mjs > /tmp/runtime-bench/micro-bun-1.jsonl
+# 產出本報告
+bun scripts/bench/render-report.ts --in /tmp/runtime-bench --out Docs/runtime-bench/&lt;date&gt;-bun-vs-node</pre>
+      <p>
+        原始匯總資料：<a href="data.json"><code>data.json</code></a
+        >（本頁所有表格與圖表的來源）。
+      </p>
+    </main>
+    <footer>
+      NorthlaneApp · runtime benchmark · generated by
+      <code>scripts/bench/render-report.ts</code> · 2026-11-27T04:12:08.678Z
+    </footer>
+    <script id="data" type="application/json">
+      {
+        "meta": {
+          "date": "2026-11-27T04:12:08.678Z",
+          "host": "Ne0s-MacBook-Pro.local",
+          "os": "Darwin 25.5.0 (26.5.1)",
+          "cpu": "Apple M2 Pro",
+          "cores": 12,
+          "memGb": 32,
+          "nodeVersion": "v24.22.0",
+          "nodeBin": "node",
+          "bunVersion": "1.4.4",
+          "bunBin": "/Volumes/Workspace/Northlane/NorthlaneApp/node_modules/.pnpm/@oven+bun-darwin-aarch64@1.4.4/node_modules/@oven/bun-darwin-aarch64/bin/bun",
+          "ohaVersion": "oha 1.17.0",
+          "nextVersion": "16.4.6",
+          "gitHead": "11108b80"
+        },
+        "scenarioNotes": {
+          "api.health": {
+            "path": "/api/health",
+            "note": "Prisma SELECT 1 + pg directPing；最輕 DB 路徑"
+          },
+          "api.topics": {
+            "path": "/api/feed/v1/topics?limit=20",
+            "note": "首請求後進程內 cache；純 JSON 組裝（CPU bound）"
+          },
+          "api.home": {
+            "path": "/api/feed/v1/home?limit=20",
+            "note": "匿名 feed：Prisma 多查詢 + post assembler（DB + CPU 混合）"
+          },
+          "api.guard400": {
+            "path": "/api/feed/v1/topics?limit=20",
+            "note": "缺 X-Iid → proxy.ts 直接 400；只量 Next middleware 路徑"
+          },
+          "www.health": {
+            "path": "/api/health",
+            "note": "Prisma SELECT 1 + pg directPing"
+          },
+          "www.home": {
+            "path": "/",
+            "note": "next-intl SSR 首頁（無 DB，小頁 ~38KB）"
+          },
+          "www.login": {
+            "path": "/login",
+            "note": "SSR 登入頁：better-auth getSession（無 cookie）+ 表單 ~44KB"
+          },
+          "www.static": {
+            "path": "/_next/static/chunks/2mnrt99vur6hz.js",
+            "note": "_next/static chunk 靜態檔 serve"
+          },
+          "admin.health": {
+            "path": "/api/health",
+            "note": "Prisma SELECT 1 + pg directPing"
+          },
+          "admin.login": {
+            "path": "/account/login",
+            "note": "antd + next-intl SSR 登入頁 ~200KB（重 SSR / CPU bound）"
+          },
+          "admin.redirect": {
+            "path": "/",
+            "note": "未登入打 / → proxy + getSessionUser → 307；量 middleware + redirect 路徑"
+          },
+          "admin.static": {
+            "path": "/_next/static/chunks/1070-3275a97678ee67f1.js",
+            "note": "_next/static chunk 靜態檔 serve（~110KB）"
+          },
+          "baseline.json": {
+            "path": "/json",
+            "note": "裸 node:http hello JSON；無 Next，量 runtime HTTP 棧上限"
+          },
+          "baseline.static": {
+            "path": "/static",
+            "note": "裸 node:http fs.createReadStream 串流 ~110KB chunk"
+          },
+          "baseline.json-work": {
+            "path": "/json-work",
+            "note": "裸 node:http + 每請求組 20 筆 feed-like JSON（模擬 route handler CPU 工作）"
+          }
+        },
+        "startupAgg": [
+          {
+            "app": "api",
+            "runtime": "node",
+            "n": 5,
+            "listenMs": 128,
+            "firstOkMs": 321,
+            "idleRssKb": 154384
+          },
+          {
+            "app": "api",
+            "runtime": "bun",
+            "n": 5,
+            "listenMs": 80,
+            "firstOkMs": 231,
+            "idleRssKb": 135920
+          },
+          {
+            "app": "www",
+            "runtime": "node",
+            "n": 5,
+            "listenMs": 133,
+            "firstOkMs": 347,
+            "idleRssKb": 156848
+          },
+          {
+            "app": "www",
+            "runtime": "bun",
+            "n": 5,
+            "listenMs": 80,
+            "firstOkMs": 255,
+            "idleRssKb": 149200
+          },
+          {
+            "app": "admin",
+            "runtime": "node",
+            "n": 5,
+            "listenMs": 137,
+            "firstOkMs": 589,
+            "idleRssKb": 321168
+          },
+          {
+            "app": "admin",
+            "runtime": "bun",
+            "n": 5,
+            "listenMs": 85,
+            "firstOkMs": 379,
+            "idleRssKb": 213600
+          },
+          {
+            "app": "baseline",
+            "runtime": "node",
+            "n": 3,
+            "listenMs": 47,
+            "firstOkMs": 55,
+            "idleRssKb": 61920
+          },
+          {
+            "app": "baseline",
+            "runtime": "bun",
+            "n": 3,
+            "listenMs": 17,
+            "firstOkMs": 29,
+            "idleRssKb": 21392
+          }
+        ],
+        "mainAgg": [
+          {
+            "scenario": "api.health",
+            "app": "api",
+            "runtime": "node",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 3186.1312899350232,
+            "p50": 19.665792,
+            "p90": 23.251667,
+            "p99": 31.051333,
+            "max": 212.315375,
+            "ok": 1,
+            "rssPeak": 590144,
+            "rssMean": 575105,
+            "cpuMsPerReq": 0.4097278954314083,
+            "bytesPerReq": 60,
+            "errors": {},
+            "rpsRounds": [3231, 3143, 3186]
+          },
+          {
+            "scenario": "api.topics",
+            "app": "api",
+            "runtime": "node",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 3759.878215739067,
+            "p50": 16.123749999999998,
+            "p90": 18.693333,
+            "p99": 30.97275,
+            "max": 184.21729100000002,
+            "ok": 1,
+            "rssPeak": 617264,
+            "rssMean": 614224,
+            "cpuMsPerReq": 0.3716126284406112,
+            "bytesPerReq": 911,
+            "errors": {},
+            "rpsRounds": [3773, 3744, 3760]
+          },
+          {
+            "scenario": "api.home",
+            "app": "api",
+            "runtime": "node",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 159.6971255660339,
+            "p50": 406.418875,
+            "p90": 431.07225,
+            "p99": 833.62625,
+            "max": 1518.487167,
+            "ok": 1,
+            "rssPeak": 796912,
+            "rssMean": 767639,
+            "cpuMsPerReq": 9.129502572898799,
+            "bytesPerReq": 3808,
+            "errors": {},
+            "rpsRounds": [157, 161, 160]
+          },
+          {
+            "scenario": "api.guard400",
+            "app": "api",
+            "runtime": "node",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 6588.509836417932,
+            "p50": 9.107667,
+            "p90": 11.932083,
+            "p99": 16.836625,
+            "max": 99.921708,
+            "ok": 1,
+            "rssPeak": 788800,
+            "rssMean": 783014,
+            "cpuMsPerReq": 0.21298995788791714,
+            "bytesPerReq": 78,
+            "errors": {},
+            "rpsRounds": [6317, 6746, 6589]
+          },
+          {
+            "scenario": "api.health",
+            "app": "api",
+            "runtime": "bun",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 4492.311392121144,
+            "p50": 13.228334,
+            "p90": 18.762625,
+            "p99": 28.579542,
+            "max": 66.32687499999999,
+            "ok": 1,
+            "rssPeak": 451600,
+            "rssMean": 413311,
+            "cpuMsPerReq": 0.28709768450444834,
+            "bytesPerReq": 60,
+            "errors": {},
+            "rpsRounds": [4447, 4533, 4492]
+          },
+          {
+            "scenario": "api.topics",
+            "app": "api",
+            "runtime": "bun",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 4772.451176002922,
+            "p50": 10.925374999999999,
+            "p90": 23.248833,
+            "p99": 38.457625,
+            "max": 106.226542,
+            "ok": 1,
+            "rssPeak": 498960,
+            "rssMean": 485847,
+            "cpuMsPerReq": 0.2889535046271703,
+            "bytesPerReq": 911,
+            "errors": {},
+            "rpsRounds": [4772, 4865, 4714]
+          },
+          {
+            "scenario": "api.home",
+            "app": "api",
+            "runtime": "bun",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 253.26104207938045,
+            "p50": 255.659125,
+            "p90": 281.426667,
+            "p99": 300.19579200000004,
+            "max": 338.44020800000004,
+            "ok": 1,
+            "rssPeak": 642880,
+            "rssMean": 634086,
+            "cpuMsPerReq": 5.495591771306437,
+            "bytesPerReq": 3801,
+            "errors": {},
+            "rpsRounds": [253, 243, 254]
+          },
+          {
+            "scenario": "api.guard400",
+            "app": "api",
+            "runtime": "bun",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 8176.834374363945,
+            "p50": 6.159917,
+            "p90": 11.517833999999999,
+            "p99": 34.804041,
+            "max": 75.60537500000001,
+            "ok": 1,
+            "rssPeak": 699952,
+            "rssMean": 669417,
+            "cpuMsPerReq": 0.16771522506798725,
+            "bytesPerReq": 78,
+            "errors": {},
+            "rpsRounds": [8216, 8071, 8177]
+          },
+          {
+            "scenario": "www.health",
+            "app": "www",
+            "runtime": "node",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 4392.4437038043,
+            "p50": 14.21125,
+            "p90": 17.204375000000002,
+            "p99": 23.552334000000002,
+            "max": 161,
+            "ok": 1,
+            "rssPeak": 559760,
+            "rssMean": 548178,
+            "cpuMsPerReq": 0.3037805489314519,
+            "bytesPerReq": 60,
+            "errors": {},
+            "rpsRounds": [4392, 4072, 4576]
+          },
+          {
+            "scenario": "www.home",
+            "app": "www",
+            "runtime": "node",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 560.2252347743706,
+            "p50": 112.517667,
+            "p90": 122.70375,
+            "p99": 141.995666,
+            "max": 550.708625,
+            "ok": 1,
+            "rssPeak": 727376,
+            "rssMean": 677826,
+            "cpuMsPerReq": 2.831794748831075,
+            "bytesPerReq": 12121,
+            "errors": {},
+            "rpsRounds": [560, 556, 576]
+          },
+          {
+            "scenario": "www.login",
+            "app": "www",
+            "runtime": "node",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 471.0162975587974,
+            "p50": 134.196416,
+            "p90": 144.834875,
+            "p99": 159.010166,
+            "max": 611.844,
+            "ok": 1,
+            "rssPeak": 652128,
+            "rssMean": 645693,
+            "cpuMsPerReq": 3.3471369413108674,
+            "bytesPerReq": 13859,
+            "errors": {},
+            "rpsRounds": [471, 463, 473]
+          },
+          {
+            "scenario": "www.static",
+            "app": "www",
+            "runtime": "node",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 13196.564117492266,
+            "p50": 4.352792,
+            "p90": 6.6547089999999995,
+            "p99": 10.601917,
+            "max": 69.934708,
+            "ok": 1,
+            "rssPeak": 677232,
+            "rssMean": 668781,
+            "cpuMsPerReq": 0.36366024695349924,
+            "bytesPerReq": 7312,
+            "errors": {},
+            "rpsRounds": [12257, 13288, 13197]
+          },
+          {
+            "scenario": "www.health",
+            "app": "www",
+            "runtime": "bun",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 6139.045736498976,
+            "p50": 9.965417,
+            "p90": 12.759041,
+            "p99": 18.621,
+            "max": 38.183667,
+            "ok": 1,
+            "rssPeak": 424304,
+            "rssMean": 403755,
+            "cpuMsPerReq": 0.2180668434091008,
+            "bytesPerReq": 60,
+            "errors": {},
+            "rpsRounds": [6059, 6139, 6683]
+          },
+          {
+            "scenario": "www.home",
+            "app": "www",
+            "runtime": "bun",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 898.2010311966989,
+            "p50": 70.338333,
+            "p90": 82.272542,
+            "p99": 109.2085,
+            "max": 155.340375,
+            "ok": 1,
+            "rssPeak": 619088,
+            "rssMean": 593013,
+            "cpuMsPerReq": 2.1412062924028925,
+            "bytesPerReq": 13147,
+            "errors": {},
+            "rpsRounds": [898, 861, 936]
+          },
+          {
+            "scenario": "www.login",
+            "app": "www",
+            "runtime": "bun",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 754.1825356892563,
+            "p50": 84.244875,
+            "p90": 99.977209,
+            "p99": 117.310334,
+            "max": 233.022875,
+            "ok": 1,
+            "rssPeak": 627744,
+            "rssMean": 610151,
+            "cpuMsPerReq": 2.4486132304101966,
+            "bytesPerReq": 15319,
+            "errors": {},
+            "rpsRounds": [747, 754, 779]
+          },
+          {
+            "scenario": "www.static",
+            "app": "www",
+            "runtime": "bun",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 16196.822265623967,
+            "p50": 3.621292,
+            "p90": 5.278125,
+            "p99": 8.964333,
+            "max": 47.000958000000004,
+            "ok": 1,
+            "rssPeak": 651680,
+            "rssMean": 637038,
+            "cpuMsPerReq": 0.3275717235585976,
+            "bytesPerReq": 7331,
+            "errors": {},
+            "rpsRounds": [16111, 16197, 16955]
+          },
+          {
+            "scenario": "admin.health",
+            "app": "admin",
+            "runtime": "node",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 2980.3730340378597,
+            "p50": 21.067708,
+            "p90": 24.765375,
+            "p99": 33.703417,
+            "max": 211.143375,
+            "ok": 1,
+            "rssPeak": 684224,
+            "rssMean": 662950,
+            "cpuMsPerReq": 0.4394275347712154,
+            "bytesPerReq": 60,
+            "errors": {},
+            "rpsRounds": [3001, 2889, 2980]
+          },
+          {
+            "scenario": "admin.login",
+            "app": "admin",
+            "runtime": "node",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 89.44444245971538,
+            "p50": 710.9554999999999,
+            "p90": 755.6976669999999,
+            "p99": 2099.9822080000004,
+            "max": 2828.88825,
+            "ok": 1,
+            "rssPeak": 926800,
+            "rssMean": 884188,
+            "cpuMsPerReq": 15.719874804381849,
+            "bytesPerReq": 38336,
+            "errors": {},
+            "rpsRounds": [89, 90, 87]
+          },
+          {
+            "scenario": "admin.redirect",
+            "app": "admin",
+            "runtime": "node",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 237.75395894585012,
+            "p50": 264.213416,
+            "p90": 286.334166,
+            "p99": 377.230333,
+            "max": 1144.452667,
+            "ok": 1,
+            "rssPeak": 922240,
+            "rssMean": 918671,
+            "cpuMsPerReq": 6.300314016557237,
+            "bytesPerReq": 21463,
+            "errors": {},
+            "rpsRounds": [239, 238, 236]
+          },
+          {
+            "scenario": "admin.static",
+            "app": "admin",
+            "runtime": "node",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 2577.5798697130326,
+            "p50": 24.282083,
+            "p90": 26.722040999999997,
+            "p99": 32.292415999999996,
+            "max": 51.93125,
+            "ok": 1,
+            "rssPeak": 922896,
+            "rssMean": 909865,
+            "cpuMsPerReq": 1.837702030667219,
+            "bytesPerReq": 34196,
+            "errors": {},
+            "rpsRounds": [2578, 2601, 2567]
+          },
+          {
+            "scenario": "admin.health",
+            "app": "admin",
+            "runtime": "bun",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 4175.567685586791,
+            "p50": 14.247375,
+            "p90": 20.193541999999997,
+            "p99": 28.876458,
+            "max": 42.235917,
+            "ok": 1,
+            "rssPeak": 570336,
+            "rssMean": 529569,
+            "cpuMsPerReq": 0.30820598433286245,
+            "bytesPerReq": 60,
+            "errors": {},
+            "rpsRounds": [4176, 4156, 4281]
+          },
+          {
+            "scenario": "admin.login",
+            "app": "admin",
+            "runtime": "bun",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 132.10112964949346,
+            "p50": 487.57625,
+            "p90": 571.68,
+            "p99": 587.848209,
+            "max": 920.295834,
+            "ok": 1,
+            "rssPeak": 1053392,
+            "rssMean": 992995,
+            "cpuMsPerReq": 11.287128712871285,
+            "bytesPerReq": 38975,
+            "errors": {},
+            "rpsRounds": [132, 128, 132]
+          },
+          {
+            "scenario": "admin.redirect",
+            "app": "admin",
+            "runtime": "bun",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 349.7425509155279,
+            "p50": 181.214833,
+            "p90": 201.956625,
+            "p99": 222.834959,
+            "max": 371.171916,
+            "ok": 1,
+            "rssPeak": 1063808,
+            "rssMean": 995130,
+            "cpuMsPerReq": 4.590005788153579,
+            "bytesPerReq": 22216,
+            "errors": {},
+            "rpsRounds": [363, 324, 350]
+          },
+          {
+            "scenario": "admin.static",
+            "app": "admin",
+            "runtime": "bun",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 4576.203095541125,
+            "p50": 12.496792,
+            "p90": 21.284542,
+            "p99": 34.210792,
+            "max": 77.194917,
+            "ok": 1,
+            "rssPeak": 948784,
+            "rssMean": 934474,
+            "cpuMsPerReq": 1.366703096539162,
+            "bytesPerReq": 34470,
+            "errors": {},
+            "rpsRounds": [5024, 4576, 4269]
+          }
+        ],
+        "baselineAgg": [
+          {
+            "scenario": "baseline.json",
+            "app": "baseline",
+            "runtime": "node",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 82622.63687679848,
+            "p50": 0.7550410000000001,
+            "p90": 0.824333,
+            "p99": 1.545291,
+            "max": 64.291792,
+            "ok": 1,
+            "rssPeak": 94992,
+            "rssMean": 87811,
+            "cpuMsPerReq": 0.012064361006339536,
+            "bytesPerReq": 44,
+            "errors": {},
+            "rpsRounds": [82623, 66425, 82781]
+          },
+          {
+            "scenario": "baseline.static",
+            "app": "baseline",
+            "runtime": "node",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 14097.424921904123,
+            "p50": 4.290833,
+            "p90": 5.852375,
+            "p99": 7.228667000000001,
+            "max": 59.494042,
+            "ok": 1,
+            "rssPeak": 290128,
+            "rssMean": 263884,
+            "cpuMsPerReq": 0.1700737856407218,
+            "bytesPerReq": 110720,
+            "errors": {},
+            "rpsRounds": [14180, 10484, 14097]
+          },
+          {
+            "scenario": "baseline.json-work",
+            "app": "baseline",
+            "runtime": "node",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 14110.003955046695,
+            "p50": 4.437792,
+            "p90": 4.791583,
+            "p99": 8.873624999999999,
+            "max": 146.314125,
+            "ok": 1,
+            "rssPeak": 381904,
+            "rssMean": 381897,
+            "cpuMsPerReq": 0.07038410013963411,
+            "bytesPerReq": 15433,
+            "errors": {},
+            "rpsRounds": [14110, 13766, 14159]
+          },
+          {
+            "scenario": "baseline.json",
+            "app": "baseline",
+            "runtime": "bun",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 96749.8174016686,
+            "p50": 0.623959,
+            "p90": 0.764417,
+            "p99": 1.3783750000000001,
+            "max": 52.119583999999996,
+            "ok": 1,
+            "rssPeak": 75152,
+            "rssMean": 68523,
+            "cpuMsPerReq": 0.010534727158772801,
+            "bytesPerReq": 44,
+            "errors": {},
+            "rpsRounds": [96750, 97473, 88833]
+          },
+          {
+            "scenario": "baseline.static",
+            "app": "baseline",
+            "runtime": "bun",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 13157.474481228664,
+            "p50": 4.713709,
+            "p90": 6.275875,
+            "p99": 9.569084,
+            "max": 28.733958,
+            "ok": 1,
+            "rssPeak": 155312,
+            "rssMean": 143793,
+            "cpuMsPerReq": 0.27858725623615077,
+            "bytesPerReq": 110720,
+            "errors": {},
+            "rpsRounds": [12948, 13157, 14037]
+          },
+          {
+            "scenario": "baseline.json-work",
+            "app": "baseline",
+            "runtime": "bun",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 22634.226870616927,
+            "p50": 2.764541,
+            "p90": 3.275708,
+            "p99": 5.577999999999999,
+            "max": 17.940082999999998,
+            "ok": 1,
+            "rssPeak": 156336,
+            "rssMean": 156328,
+            "cpuMsPerReq": 0.048286982836694574,
+            "bytesPerReq": 15433,
+            "errors": {},
+            "rpsRounds": [22077, 22634, 23515]
+          }
+        ],
+        "afterIdle": {
+          "api|node": 324128,
+          "api|bun": 635488,
+          "www|node": 382736,
+          "www|bun": 624832,
+          "admin|node": 468784,
+          "admin|bun": 814864,
+          "baseline|node": 381904,
+          "baseline|bun": 78352
+        },
+        "sweepAll": [
+          {
+            "scenario": "admin.login",
+            "app": "admin",
+            "runtime": "node",
+            "concurrency": 256,
+            "n": 2,
+            "rps": 103.60737593548559,
+            "p50": 1248.4429375,
+            "p90": 2701.0105625,
+            "p99": 9082.220292,
+            "max": 9972.338084,
+            "ok": 0.9487482557662317,
+            "rssPeak": 858056,
+            "rssMean": 741309,
+            "cpuMsPerReq": 18.433404460980107,
+            "bytesPerReq": 38336,
+            "errors": { "timeout": 80 },
+            "rpsRounds": [104, 103]
+          },
+          {
+            "scenario": "admin.login",
+            "app": "admin",
+            "runtime": "bun",
+            "concurrency": 256,
+            "n": 2,
+            "rps": 141.477999715767,
+            "p50": 1868.609896,
+            "p90": 2798.695708,
+            "p99": 2803.299063,
+            "max": 2814.117792,
+            "ok": 1,
+            "rssPeak": 1825184,
+            "rssMean": 1415841,
+            "cpuMsPerReq": 12.859079407157488,
+            "bytesPerReq": 38976,
+            "errors": {},
+            "rpsRounds": [141, 142]
+          },
+          {
+            "scenario": "www.login",
+            "app": "www",
+            "runtime": "node",
+            "concurrency": 16,
+            "n": 2,
+            "rps": 419.4705961289152,
+            "p50": 37.135062500000004,
+            "p90": 42.833375000000004,
+            "p99": 58.4572085,
+            "max": 120.09391699999999,
+            "ok": 1,
+            "rssPeak": 602192,
+            "rssMean": 586573.5,
+            "cpuMsPerReq": 3.711753978218128,
+            "bytesPerReq": 13859,
+            "errors": {},
+            "rpsRounds": [418, 421]
+          },
+          {
+            "scenario": "www.login",
+            "app": "www",
+            "runtime": "bun",
+            "concurrency": 16,
+            "n": 2,
+            "rps": 662.0191902182186,
+            "p50": 23.562604,
+            "p90": 29.2477705,
+            "p99": 39.992896,
+            "max": 71.485084,
+            "ok": 1,
+            "rssPeak": 490096,
+            "rssMean": 450933.5,
+            "cpuMsPerReq": 2.763421425240796,
+            "bytesPerReq": 15319,
+            "errors": {},
+            "rpsRounds": [665, 659]
+          },
+          {
+            "scenario": "api.home",
+            "app": "api",
+            "runtime": "bun",
+            "concurrency": 256,
+            "n": 4,
+            "rps": 287.0813837193018,
+            "p50": 960.687896,
+            "p90": 990.4733954999999,
+            "p99": 1010.286521,
+            "max": 3583.7389160000002,
+            "ok": 1,
+            "rssPeak": 836360,
+            "rssMean": 785298,
+            "cpuMsPerReq": 5.571099742450718,
+            "bytesPerReq": 3807,
+            "errors": {},
+            "rpsRounds": [296, 293, 281, 116]
+          },
+          {
+            "scenario": "api.home",
+            "app": "api",
+            "runtime": "node",
+            "concurrency": 256,
+            "n": 4,
+            "rps": 172.4717707669542,
+            "p50": 1546.3511665,
+            "p90": 2894.9113335,
+            "p99": 6617.838895499999,
+            "max": 7099.5133749999995,
+            "ok": 1,
+            "rssPeak": 751648,
+            "rssMean": 657348.5,
+            "cpuMsPerReq": 9.936421655071733,
+            "bytesPerReq": 3806.5,
+            "errors": {},
+            "rpsRounds": [175, 176, 170, 169]
+          },
+          {
+            "scenario": "www.login",
+            "app": "www",
+            "runtime": "node",
+            "concurrency": 256,
+            "n": 2,
+            "rps": 427.8417909296814,
+            "p50": 522.118375,
+            "p90": 608.6447915,
+            "p99": 5851.6543755,
+            "max": 8316.76275,
+            "ok": 1,
+            "rssPeak": 748560,
+            "rssMean": 664520,
+            "cpuMsPerReq": 4.001845477851479,
+            "bytesPerReq": 13859,
+            "errors": {},
+            "rpsRounds": [452, 403]
+          },
+          {
+            "scenario": "www.login",
+            "app": "www",
+            "runtime": "bun",
+            "concurrency": 256,
+            "n": 2,
+            "rps": 651.9835123060387,
+            "p50": 364.009375,
+            "p90": 568.4414790000001,
+            "p99": 852.986208,
+            "max": 1611.8020419999998,
+            "ok": 1,
+            "rssPeak": 939920,
+            "rssMean": 819713.5,
+            "cpuMsPerReq": 2.8667524273478406,
+            "bytesPerReq": 15319,
+            "errors": {},
+            "rpsRounds": [537, 767]
+          },
+          {
+            "scenario": "admin.login",
+            "app": "admin",
+            "runtime": "node",
+            "concurrency": 16,
+            "n": 2,
+            "rps": 78.47764392201535,
+            "p50": 202.223729,
+            "p90": 218.47133300000002,
+            "p99": 305.4511455,
+            "max": 413.92841699999997,
+            "ok": 1,
+            "rssPeak": 922792,
+            "rssMean": 782379,
+            "cpuMsPerReq": 17.04343899667181,
+            "bytesPerReq": 38336,
+            "errors": {},
+            "rpsRounds": [79, 78]
+          },
+          {
+            "scenario": "admin.login",
+            "app": "admin",
+            "runtime": "bun",
+            "concurrency": 16,
+            "n": 2,
+            "rps": 102.91709709056299,
+            "p50": 144.2666875,
+            "p90": 207.961187,
+            "p99": 265.864479,
+            "max": 464.833084,
+            "ok": 1,
+            "rssPeak": 701832,
+            "rssMean": 637165,
+            "cpuMsPerReq": 13.568173676150433,
+            "bytesPerReq": 38972.5,
+            "errors": {},
+            "rpsRounds": [92, 113]
+          },
+          {
+            "scenario": "api.home",
+            "app": "api",
+            "runtime": "node",
+            "concurrency": 16,
+            "n": 2,
+            "rps": 154.76740328059446,
+            "p50": 102.068562,
+            "p90": 124.26683349999999,
+            "p99": 145.330792,
+            "max": 250.760166,
+            "ok": 1,
+            "rssPeak": 577296,
+            "rssMean": 563455,
+            "cpuMsPerReq": 8.815348209199485,
+            "bytesPerReq": 3808,
+            "errors": {},
+            "rpsRounds": [155, 155]
+          },
+          {
+            "scenario": "api.home",
+            "app": "api",
+            "runtime": "bun",
+            "concurrency": 16,
+            "n": 2,
+            "rps": 247.64890526820693,
+            "p50": 64.8009375,
+            "p90": 79.079646,
+            "p99": 94.771417,
+            "max": 119.3335,
+            "ok": 1,
+            "rssPeak": 480456,
+            "rssMean": 453031,
+            "cpuMsPerReq": 5.15696503117734,
+            "bytesPerReq": 3804.5,
+            "errors": {},
+            "rpsRounds": [251, 245]
+          },
+          {
+            "scenario": "api.home",
+            "app": "api",
+            "runtime": "node",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 159.6971255660339,
+            "p50": 406.418875,
+            "p90": 431.07225,
+            "p99": 833.62625,
+            "max": 1518.487167,
+            "ok": 1,
+            "rssPeak": 796912,
+            "rssMean": 767639,
+            "cpuMsPerReq": 9.129502572898799,
+            "bytesPerReq": 3808,
+            "errors": {},
+            "rpsRounds": [157, 161, 160]
+          },
+          {
+            "scenario": "api.home",
+            "app": "api",
+            "runtime": "bun",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 253.26104207938045,
+            "p50": 255.659125,
+            "p90": 281.426667,
+            "p99": 300.19579200000004,
+            "max": 338.44020800000004,
+            "ok": 1,
+            "rssPeak": 642880,
+            "rssMean": 634086,
+            "cpuMsPerReq": 5.495591771306437,
+            "bytesPerReq": 3801,
+            "errors": {},
+            "rpsRounds": [253, 243, 254]
+          },
+          {
+            "scenario": "www.login",
+            "app": "www",
+            "runtime": "node",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 471.0162975587974,
+            "p50": 134.196416,
+            "p90": 144.834875,
+            "p99": 159.010166,
+            "max": 611.844,
+            "ok": 1,
+            "rssPeak": 652128,
+            "rssMean": 645693,
+            "cpuMsPerReq": 3.3471369413108674,
+            "bytesPerReq": 13859,
+            "errors": {},
+            "rpsRounds": [471, 463, 473]
+          },
+          {
+            "scenario": "www.login",
+            "app": "www",
+            "runtime": "bun",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 754.1825356892563,
+            "p50": 84.244875,
+            "p90": 99.977209,
+            "p99": 117.310334,
+            "max": 233.022875,
+            "ok": 1,
+            "rssPeak": 627744,
+            "rssMean": 610151,
+            "cpuMsPerReq": 2.4486132304101966,
+            "bytesPerReq": 15319,
+            "errors": {},
+            "rpsRounds": [747, 754, 779]
+          },
+          {
+            "scenario": "admin.login",
+            "app": "admin",
+            "runtime": "node",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 89.44444245971538,
+            "p50": 710.9554999999999,
+            "p90": 755.6976669999999,
+            "p99": 2099.9822080000004,
+            "max": 2828.88825,
+            "ok": 1,
+            "rssPeak": 926800,
+            "rssMean": 884188,
+            "cpuMsPerReq": 15.719874804381849,
+            "bytesPerReq": 38336,
+            "errors": {},
+            "rpsRounds": [89, 90, 87]
+          },
+          {
+            "scenario": "admin.login",
+            "app": "admin",
+            "runtime": "bun",
+            "concurrency": 64,
+            "n": 3,
+            "rps": 132.10112964949346,
+            "p50": 487.57625,
+            "p90": 571.68,
+            "p99": 587.848209,
+            "max": 920.295834,
+            "ok": 1,
+            "rssPeak": 1053392,
+            "rssMean": 992995,
+            "cpuMsPerReq": 11.287128712871285,
+            "bytesPerReq": 38975,
+            "errors": {},
+            "rpsRounds": [132, 128, 132]
+          }
+        ],
+        "idleTraces": [
+          {
+            "label": "www-trickle",
+            "app": "www",
+            "runtime": "node",
+            "trace": [
+              { "sec": 0, "rssKb": 649824 },
+              { "sec": 5, "rssKb": 649824 },
+              { "sec": 10, "rssKb": 359504 },
+              { "sec": 15, "rssKb": 359504 },
+              { "sec": 20, "rssKb": 359504 },
+              { "sec": 25, "rssKb": 359504 },
+              { "sec": 30, "rssKb": 359504 },
+              { "sec": 35, "rssKb": 359504 },
+              { "sec": 40, "rssKb": 359504 },
+              { "sec": 45, "rssKb": 359504 },
+              { "sec": 50, "rssKb": 359504 },
+              { "sec": 55, "rssKb": 359504 },
+              { "sec": 60, "rssKb": 359504 },
+              { "sec": 65, "rssKb": 362480 },
+              { "sec": 70, "rssKb": 364528 },
+              { "sec": 75, "rssKb": 365904 },
+              { "sec": 80, "rssKb": 367120 },
+              { "sec": 85, "rssKb": 368640 },
+              { "sec": 90, "rssKb": 368832 },
+              { "sec": 95, "rssKb": 369904 },
+              { "sec": 100, "rssKb": 372400 },
+              { "sec": 105, "rssKb": 374736 },
+              { "sec": 110, "rssKb": 375536 },
+              { "sec": 115, "rssKb": 375584 },
+              { "sec": 120, "rssKb": 375584 }
+            ],
+            "scenarios": ["www.login"]
+          },
+          {
+            "label": "www-trickle",
+            "app": "www",
+            "runtime": "bun",
+            "trace": [
+              { "sec": 0, "rssKb": 642160 },
+              { "sec": 5, "rssKb": 642320 },
+              { "sec": 10, "rssKb": 642128 },
+              { "sec": 15, "rssKb": 642160 },
+              { "sec": 20, "rssKb": 642144 },
+              { "sec": 25, "rssKb": 642144 },
+              { "sec": 30, "rssKb": 642144 },
+              { "sec": 35, "rssKb": 642144 },
+              { "sec": 40, "rssKb": 641952 },
+              { "sec": 45, "rssKb": 641952 },
+              { "sec": 50, "rssKb": 641952 },
+              { "sec": 55, "rssKb": 641952 },
+              { "sec": 60, "rssKb": 642048 },
+              { "sec": 65, "rssKb": 642368 },
+              { "sec": 70, "rssKb": 643344 },
+              { "sec": 75, "rssKb": 643840 },
+              { "sec": 80, "rssKb": 644128 },
+              { "sec": 85, "rssKb": 645008 },
+              { "sec": 90, "rssKb": 645664 },
+              { "sec": 95, "rssKb": 646016 },
+              { "sec": 100, "rssKb": 646048 },
+              { "sec": 105, "rssKb": 645968 },
+              { "sec": 110, "rssKb": 645952 },
+              { "sec": 115, "rssKb": 645952 },
+              { "sec": 120, "rssKb": 645952 }
+            ],
+            "scenarios": ["www.login"]
+          },
+          {
+            "label": "api",
+            "app": "api",
+            "runtime": "node",
+            "trace": [
+              { "sec": 0, "rssKb": 804912 },
+              { "sec": 5, "rssKb": 805296 },
+              { "sec": 10, "rssKb": 397712 },
+              { "sec": 15, "rssKb": 397760 },
+              { "sec": 20, "rssKb": 397760 },
+              { "sec": 25, "rssKb": 397760 },
+              { "sec": 30, "rssKb": 397760 },
+              { "sec": 35, "rssKb": 350656 },
+              { "sec": 40, "rssKb": 304688 },
+              { "sec": 45, "rssKb": 298112 },
+              { "sec": 50, "rssKb": 280384 },
+              { "sec": 55, "rssKb": 280384 },
+              { "sec": 60, "rssKb": 280384 },
+              { "sec": 65, "rssKb": 280384 },
+              { "sec": 70, "rssKb": 280384 },
+              { "sec": 75, "rssKb": 280384 },
+              { "sec": 80, "rssKb": 280384 },
+              { "sec": 85, "rssKb": 280384 },
+              { "sec": 90, "rssKb": 280384 },
+              { "sec": 95, "rssKb": 280384 },
+              { "sec": 100, "rssKb": 280384 },
+              { "sec": 105, "rssKb": 280384 },
+              { "sec": 110, "rssKb": 280384 },
+              { "sec": 115, "rssKb": 280384 },
+              { "sec": 120, "rssKb": 280384 }
+            ],
+            "scenarios": ["api.health", "api.topics", "api.home"]
+          },
+          {
+            "label": "api",
+            "app": "api",
+            "runtime": "bun",
+            "trace": [
+              { "sec": 0, "rssKb": 597136 },
+              { "sec": 5, "rssKb": 518832 },
+              { "sec": 10, "rssKb": 507152 },
+              { "sec": 15, "rssKb": 336320 },
+              { "sec": 20, "rssKb": 336304 },
+              { "sec": 25, "rssKb": 336256 },
+              { "sec": 30, "rssKb": 336224 },
+              { "sec": 35, "rssKb": 336224 },
+              { "sec": 40, "rssKb": 336032 },
+              { "sec": 45, "rssKb": 81392 },
+              { "sec": 50, "rssKb": 34864 },
+              { "sec": 55, "rssKb": 38432 },
+              { "sec": 60, "rssKb": 61168 },
+              { "sec": 65, "rssKb": 61168 },
+              { "sec": 70, "rssKb": 61072 },
+              { "sec": 75, "rssKb": 61072 },
+              { "sec": 80, "rssKb": 61072 },
+              { "sec": 85, "rssKb": 61072 },
+              { "sec": 90, "rssKb": 61232 },
+              { "sec": 95, "rssKb": 61232 },
+              { "sec": 100, "rssKb": 61136 },
+              { "sec": 105, "rssKb": 61136 },
+              { "sec": 110, "rssKb": 61136 },
+              { "sec": 115, "rssKb": 61136 },
+              { "sec": 120, "rssKb": 204208 }
+            ],
+            "scenarios": ["api.health", "api.topics", "api.home"]
+          },
+          {
+            "label": "api",
+            "app": "api",
+            "runtime": "bun-smol",
+            "trace": [
+              { "sec": 0, "rssKb": 616464 },
+              { "sec": 5, "rssKb": 616608 },
+              { "sec": 10, "rssKb": 607744 },
+              { "sec": 15, "rssKb": 598224 },
+              { "sec": 20, "rssKb": 598208 },
+              { "sec": 25, "rssKb": 579952 },
+              { "sec": 30, "rssKb": 507904 },
+              { "sec": 35, "rssKb": 507888 },
+              { "sec": 40, "rssKb": 448608 },
+              { "sec": 45, "rssKb": 448608 },
+              { "sec": 50, "rssKb": 448608 },
+              { "sec": 55, "rssKb": 448608 },
+              { "sec": 60, "rssKb": 448704 },
+              { "sec": 65, "rssKb": 448704 },
+              { "sec": 70, "rssKb": 448608 },
+              { "sec": 75, "rssKb": 448608 },
+              { "sec": 80, "rssKb": 448608 },
+              { "sec": 85, "rssKb": 390304 },
+              { "sec": 90, "rssKb": 390400 },
+              { "sec": 95, "rssKb": 390400 },
+              { "sec": 100, "rssKb": 390304 },
+              { "sec": 105, "rssKb": 390304 },
+              { "sec": 110, "rssKb": 390304 },
+              { "sec": 115, "rssKb": 390304 },
+              { "sec": 120, "rssKb": 390608 }
+            ],
+            "scenarios": ["api.health", "api.topics", "api.home"]
+          },
+          {
+            "label": "www",
+            "app": "www",
+            "runtime": "node",
+            "trace": [
+              { "sec": 0, "rssKb": 602672 },
+              { "sec": 5, "rssKb": 602672 },
+              { "sec": 10, "rssKb": 321408 },
+              { "sec": 15, "rssKb": 321344 },
+              { "sec": 20, "rssKb": 318496 },
+              { "sec": 25, "rssKb": 318496 },
+              { "sec": 30, "rssKb": 318432 },
+              { "sec": 35, "rssKb": 318432 },
+              { "sec": 40, "rssKb": 318432 },
+              { "sec": 45, "rssKb": 318432 },
+              { "sec": 50, "rssKb": 117808 },
+              { "sec": 55, "rssKb": 115936 },
+              { "sec": 60, "rssKb": 115936 },
+              { "sec": 65, "rssKb": 115936 },
+              { "sec": 70, "rssKb": 115936 },
+              { "sec": 75, "rssKb": 115936 },
+              { "sec": 80, "rssKb": 115936 },
+              { "sec": 85, "rssKb": 115936 },
+              { "sec": 90, "rssKb": 115936 },
+              { "sec": 95, "rssKb": 115936 },
+              { "sec": 100, "rssKb": 115936 },
+              { "sec": 105, "rssKb": 115936 },
+              { "sec": 110, "rssKb": 115936 },
+              { "sec": 115, "rssKb": 115936 },
+              { "sec": 120, "rssKb": 115936 }
+            ],
+            "scenarios": ["www.health", "www.home", "www.login"]
+          },
+          {
+            "label": "www",
+            "app": "www",
+            "runtime": "bun",
+            "trace": [
+              { "sec": 0, "rssKb": 668320 },
+              { "sec": 5, "rssKb": 668272 },
+              { "sec": 10, "rssKb": 668176 },
+              { "sec": 15, "rssKb": 668192 },
+              { "sec": 20, "rssKb": 668176 },
+              { "sec": 25, "rssKb": 668160 },
+              { "sec": 30, "rssKb": 668160 },
+              { "sec": 35, "rssKb": 668160 },
+              { "sec": 40, "rssKb": 668160 },
+              { "sec": 45, "rssKb": 667968 },
+              { "sec": 50, "rssKb": 667968 },
+              { "sec": 55, "rssKb": 667968 },
+              { "sec": 60, "rssKb": 667968 },
+              { "sec": 65, "rssKb": 668064 },
+              { "sec": 70, "rssKb": 668064 },
+              { "sec": 75, "rssKb": 667968 },
+              { "sec": 80, "rssKb": 667968 },
+              { "sec": 85, "rssKb": 667968 },
+              { "sec": 90, "rssKb": 667968 },
+              { "sec": 95, "rssKb": 668064 },
+              { "sec": 100, "rssKb": 668064 },
+              { "sec": 105, "rssKb": 667968 },
+              { "sec": 110, "rssKb": 667968 },
+              { "sec": 115, "rssKb": 667968 },
+              { "sec": 120, "rssKb": 667968 }
+            ],
+            "scenarios": ["www.health", "www.home", "www.login"]
+          },
+          {
+            "label": "admin",
+            "app": "admin",
+            "runtime": "node",
+            "trace": [
+              { "sec": 0, "rssKb": 911440 },
+              { "sec": 5, "rssKb": 917632 },
+              { "sec": 10, "rssKb": 531808 },
+              { "sec": 15, "rssKb": 531808 },
+              { "sec": 20, "rssKb": 531808 },
+              { "sec": 25, "rssKb": 531808 },
+              { "sec": 30, "rssKb": 531808 },
+              { "sec": 35, "rssKb": 531808 },
+              { "sec": 40, "rssKb": 531808 },
+              { "sec": 45, "rssKb": 531808 },
+              { "sec": 50, "rssKb": 531808 },
+              { "sec": 55, "rssKb": 531808 },
+              { "sec": 60, "rssKb": 531808 },
+              { "sec": 65, "rssKb": 531808 },
+              { "sec": 70, "rssKb": 531808 },
+              { "sec": 75, "rssKb": 531808 },
+              { "sec": 80, "rssKb": 531808 },
+              { "sec": 85, "rssKb": 531808 },
+              { "sec": 90, "rssKb": 531808 }
+            ],
+            "scenarios": ["admin.health", "admin.login"]
+          },
+          {
+            "label": "admin",
+            "app": "admin",
+            "runtime": "bun",
+            "trace": [
+              { "sec": 0, "rssKb": 1024272 },
+              { "sec": 5, "rssKb": 1024288 },
+              { "sec": 10, "rssKb": 1024112 },
+              { "sec": 15, "rssKb": 1024112 },
+              { "sec": 20, "rssKb": 1024080 },
+              { "sec": 25, "rssKb": 1024080 },
+              { "sec": 30, "rssKb": 1024080 },
+              { "sec": 35, "rssKb": 1024080 },
+              { "sec": 40, "rssKb": 1023888 },
+              { "sec": 45, "rssKb": 1023888 },
+              { "sec": 50, "rssKb": 1023888 },
+              { "sec": 55, "rssKb": 1023888 },
+              { "sec": 60, "rssKb": 1023984 },
+              { "sec": 65, "rssKb": 1023984 },
+              { "sec": 70, "rssKb": 1023888 },
+              { "sec": 75, "rssKb": 1023888 },
+              { "sec": 80, "rssKb": 1023888 },
+              { "sec": 85, "rssKb": 1023888 },
+              { "sec": 90, "rssKb": 1023984 }
+            ],
+            "scenarios": ["admin.health", "admin.login"]
+          }
+        ],
+        "micro": [
+          {
+            "name": "http-guard.findMalformedUrlInput",
+            "node": 1328657.5,
+            "bun": 1261375,
+            "ratio": 0.9493605387392914
+          },
+          {
+            "name": "http-guard.isMissingIidHeader",
+            "node": 138853156.5,
+            "bun": 194731542,
+            "ratio": 1.4024279095160506
+          },
+          {
+            "name": "types.normalizeEmail",
+            "node": 12343577.5,
+            "bun": 12943361,
+            "ratio": 1.0485907347363437
+          },
+          {
+            "name": "types.parseMediaUri",
+            "node": 2683706,
+            "bun": 3274654,
+            "ratio": 1.2201984867194842
+          },
+          {
+            "name": "types.mediaTypeFromUri",
+            "node": 11632938,
+            "bun": 15216012,
+            "ratio": 1.3080110974544865
+          },
+          {
+            "name": "types.pickVideoVariant",
+            "node": 29639493,
+            "bun": 26335527,
+            "ratio": 0.8885282551897902
+          },
+          {
+            "name": "types.sanitizeCommentContent",
+            "node": 2215830.5,
+            "bun": 2870852.5,
+            "ratio": 1.2956101561017415
+          },
+          {
+            "name": "types.extractMentionHandles",
+            "node": 3421374,
+            "bun": 4395056,
+            "ratio": 1.2845880047022045
+          },
+          {
+            "name": "web.URL+searchParams",
+            "node": 1995276.5,
+            "bun": 2938715,
+            "ratio": 1.4728359703529812
+          },
+          {
+            "name": "web.Headers.get",
+            "node": 1533675,
+            "bun": 4961324.5,
+            "ratio": 3.2349255872332794
+          },
+          {
+            "name": "web.Response.json+text",
+            "node": 488667.5,
+            "bun": 3510053.5,
+            "ratio": 7.182907600771486
+          },
+          {
+            "name": "web.TextEncoder.encode(1KB)",
+            "node": 2516352,
+            "bun": 7487496.5,
+            "ratio": 2.975536212739712
+          },
+          {
+            "name": "json.stringify(feed20)",
+            "node": 49443.5,
+            "bun": 91306.5,
+            "ratio": 1.8466835883382042
+          },
+          {
+            "name": "json.parse(feed20)",
+            "node": 26547,
+            "bun": 74093,
+            "ratio": 2.7910121670998604
+          },
+          {
+            "name": "json.build+stringify(feed20)",
+            "node": 24900.5,
+            "bun": 44064,
+            "ratio": 1.7696030200196784
+          },
+          {
+            "name": "crypto.subtle.sha256d(hashPassword)",
+            "node": 50003.5,
+            "bun": 298749,
+            "ratio": 5.974561780675352
+          },
+          {
+            "name": "crypto.randomUUID",
+            "node": 6558531,
+            "bun": 28570911.5,
+            "ratio": 4.356297393425448
+          },
+          {
+            "name": "jose.jwtVerify(EdDSA)",
+            "node": 9948,
+            "bun": 19759.5,
+            "ratio": 1.9862786489746682
+          },
+          {
+            "name": "jose.SignJWT(EdDSA)",
+            "node": 21177.5,
+            "bun": 40941.5,
+            "ratio": 1.9332546334553182
+          },
+          {
+            "name": "crypto.subtle.hmac-sha256",
+            "node": 71894.5,
+            "bun": 99358.5,
+            "ratio": 1.3820041866902197
+          },
+          {
+            "name": "async.await-chain(10)",
+            "node": 2367522.5,
+            "bun": 4022094,
+            "ratio": 1.6988619960317166
+          },
+          {
+            "name": "async.setImmediate",
+            "node": 62107,
+            "bun": 2142689.5,
+            "ratio": 34.49996779751075
+          }
+        ]
+      }
+    </script>
+    <script>
+      ;(function () {
+        const D = JSON.parse(document.getElementById('data').textContent)
+        const C = { node: '#5b8def', bun: '#f0a030', 'bun-smol': '#c77dff' }
+        const L = { node: 'Node', bun: 'Bun', 'bun-smol': 'Bun --smol' }
+        const mb = (kb) => Math.round(kb / 1024)
+        const find = (arr, s, rt, c) =>
+          arr.find(
+            (a) =>
+              a.scenario === s &&
+              a.runtime === rt &&
+              (c == null || a.concurrency === c),
+          )
+        const svgNS = 'http://www.w3.org/2000/svg'
+        function el(t, a, txt) {
+          const e = document.createElementNS(svgNS, t)
+          for (const k in a) e.setAttribute(k, a[k])
+          if (txt != null) e.textContent = txt
+          return e
+        }
+        function legend(rts) {
+          return (
+            '<div class="legend">' +
+            rts
+              .map((r) => '<i style="background:' + C[r] + '"></i>' + L[r])
+              .join('') +
+            '</div>'
+          )
+        }
+        function groupedBar(id, title, labels, series, unit, fmt) {
+          const host = document.getElementById(id)
+          if (!host) return
+          fmt =
+            fmt ||
+            ((v) =>
+              v.toLocaleString('en-US', {
+                maximumFractionDigits: unit === 'ms' ? 1 : 0,
+              }))
+          const W = host.clientWidth - 24 || 520,
+            rowH = 22,
+            gap = 10,
+            left = 150,
+            right = 70,
+            H = labels.length * (series.length * rowH + gap) + 10
+          const max = Math.max(...series.flatMap((s) => s.values)) * 1.08 || 1
+          host.innerHTML =
+            '<h4>' + title + '</h4>' + legend(series.map((s) => s.runtime))
+          const svg = el('svg', {
+            width: W,
+            height: H,
+            viewBox: '0 0 ' + W + ' ' + H,
+          })
+          labels.forEach((lab, i) => {
+            const y0 = i * (series.length * rowH + gap)
+            svg.appendChild(
+              el(
+                'text',
+                {
+                  x: left - 8,
+                  y: y0 + (series.length * rowH) / 2 + 4,
+                  'text-anchor': 'end',
+                  'font-size': 12,
+                  fill: '#333',
+                },
+                lab,
+              ),
+            )
+            series.forEach((s, j) => {
+              const v = s.values[i] || 0,
+                w = Math.max(1, (v / max) * (W - left - right)),
+                y = y0 + j * rowH
+              svg.appendChild(
+                el('rect', {
+                  x: left,
+                  y: y + 3,
+                  width: w,
+                  height: rowH - 6,
+                  rx: 3,
+                  fill: C[s.runtime],
+                }),
+              )
+              svg.appendChild(
+                el(
+                  'text',
+                  {
+                    x: left + w + 5,
+                    y: y + rowH / 2 + 4,
+                    'font-size': 11,
+                    fill: '#444',
+                  },
+                  fmt(v) + (unit ? ' ' + unit : ''),
+                ),
+              )
+            })
+          })
+          host.appendChild(svg)
+        }
+        function lineChart(id, title, series, xLabel, yLabel, opt) {
+          const host = document.getElementById(id)
+          if (!host) return
+          opt = opt || {}
+          const W = host.clientWidth - 24 || 520,
+            H = 260,
+            l = 58,
+            r = 16,
+            t = 14,
+            b = 38
+          const xs = series.flatMap((s) => s.points.map((p) => p[0])),
+            ys = series.flatMap((s) => s.points.map((p) => p[1]))
+          const xmin = opt.logx ? Math.min(...xs) : 0,
+            xmax = Math.max(...xs),
+            ymax = Math.max(...ys) * 1.08 || 1
+          const X = (x) =>
+            l +
+            ((opt.logx ? Math.log2(x) - Math.log2(xmin) : x - xmin) /
+              ((opt.logx ? Math.log2(xmax) - Math.log2(xmin) : xmax - xmin) ||
+                1)) *
+              (W - l - r)
+          const Y = (y) => t + (1 - y / ymax) * (H - t - b)
+          host.innerHTML =
+            '<h4>' +
+            title +
+            '</h4><div class="legend">' +
+            series
+              .map((s) => '<i style="background:' + s.color + '"></i>' + s.name)
+              .join('') +
+            '</div>'
+          const svg = el('svg', {
+            width: W,
+            height: H,
+            viewBox: '0 0 ' + W + ' ' + H,
+          })
+          for (let i = 0; i <= 4; i++) {
+            const yv = (ymax * i) / 4,
+              y = Y(yv)
+            svg.appendChild(
+              el('line', { x1: l, x2: W - r, y1: y, y2: y, stroke: '#eee' }),
+            )
+            svg.appendChild(
+              el(
+                'text',
+                {
+                  x: l - 6,
+                  y: y + 4,
+                  'text-anchor': 'end',
+                  'font-size': 11,
+                  fill: '#666',
+                },
+                Math.round(yv).toLocaleString(),
+              ),
+            )
+          }
+          const xt = opt.logx
+            ? [...new Set(xs)].sort((a, b) => a - b)
+            : [0, xmax * 0.25, xmax * 0.5, xmax * 0.75, xmax]
+          xt.forEach((xv) => {
+            svg.appendChild(
+              el(
+                'text',
+                {
+                  x: X(xv),
+                  y: H - b + 16,
+                  'text-anchor': 'middle',
+                  'font-size': 11,
+                  fill: '#666',
+                },
+                Math.round(xv),
+              ),
+            )
+          })
+          svg.appendChild(
+            el(
+              'text',
+              {
+                x: (l + W - r) / 2,
+                y: H - 4,
+                'text-anchor': 'middle',
+                'font-size': 11,
+                fill: '#666',
+              },
+              xLabel,
+            ),
+          )
+          svg.appendChild(
+            el(
+              'text',
+              {
+                x: 12,
+                y: t + (H - t - b) / 2,
+                'text-anchor': 'middle',
+                'font-size': 11,
+                fill: '#666',
+                transform: 'rotate(-90 12 ' + (t + (H - t - b) / 2) + ')',
+              },
+              yLabel,
+            ),
+          )
+          series.forEach((s) => {
+            const d = s.points
+              .map(
+                (p, i) =>
+                  (i ? 'L' : 'M') +
+                  X(p[0]).toFixed(1) +
+                  ' ' +
+                  Y(p[1]).toFixed(1),
+              )
+              .join(' ')
+            svg.appendChild(
+              el('path', {
+                d,
+                fill: 'none',
+                stroke: s.color,
+                'stroke-width': 2,
+                'stroke-dasharray': s.dash || '',
+              }),
+            )
+            s.points.forEach((p) =>
+              svg.appendChild(
+                el('circle', {
+                  cx: X(p[0]),
+                  cy: Y(p[1]),
+                  r: 2.5,
+                  fill: s.color,
+                }),
+              ),
+            )
+          })
+          host.appendChild(svg)
+        }
+        // startup
+        const apps = ['api', 'www', 'admin', 'baseline']
+        groupedBar(
+          'chart-startup',
+          '冷啟動：spawn → 首個 health 200（ms，中位）',
+          apps,
+          ['node', 'bun'].map((rt) => ({
+            runtime: rt,
+            values: apps.map(
+              (a) =>
+                (
+                  D.startupAgg.find((s) => s.app === a && s.runtime === rt) ||
+                  {}
+                ).firstOkMs || 0,
+            ),
+          })),
+          'ms',
+        )
+        // per-app rps / latency
+        for (const app of ['api', 'www', 'admin']) {
+          const ids = [
+            ...new Set(
+              D.mainAgg.filter((a) => a.app === app).map((a) => a.scenario),
+            ),
+          ]
+          groupedBar(
+            'chart-rps-' + app,
+            app + ' · req/s（c=64）',
+            ids,
+            ['node', 'bun'].map((rt) => ({
+              runtime: rt,
+              values: ids.map(
+                (s) => (find(D.mainAgg, s, rt, 64) || {}).rps || 0,
+              ),
+            })),
+            'req/s',
+          )
+          groupedBar(
+            'chart-lat-' + app,
+            app + ' · p99 延遲（ms，越短越好）',
+            ids,
+            ['node', 'bun'].map((rt) => ({
+              runtime: rt,
+              values: ids.map(
+                (s) => (find(D.mainAgg, s, rt, 64) || {}).p99 || 0,
+              ),
+            })),
+            'ms',
+          )
+        }
+        const allIds = [...new Set(D.mainAgg.map((a) => a.scenario))]
+        groupedBar(
+          'chart-rss',
+          '壓測期間 RSS 峰值（MB，c=64，越低越好）',
+          allIds,
+          ['node', 'bun'].map((rt) => ({
+            runtime: rt,
+            values: allIds.map((s) =>
+              mb((find(D.mainAgg, s, rt, 64) || {}).rssPeak || 0),
+            ),
+          })),
+          'MB',
+        )
+        groupedBar(
+          'chart-cpu',
+          '每請求 CPU 毫秒（越低越好）',
+          allIds,
+          ['node', 'bun'].map((rt) => ({
+            runtime: rt,
+            values: allIds.map(
+              (s) => (find(D.mainAgg, s, rt, 64) || {}).cpuMsPerReq || 0,
+            ),
+          })),
+          'ms',
+          (v) => v.toFixed(3),
+        )
+        // idle traces
+        const dashOf = (t) => (t.label.includes('trickle') ? '4 3' : '')
+        lineChart(
+          'chart-idle',
+          '壓測結束後 RSS 軌跡（MB）',
+          D.idleTraces.map((t) => ({
+            name:
+              t.app +
+              ' · ' +
+              L[t.runtime] +
+              (t.label.includes('trickle') ? ' · 65s 起 5 qps' : ''),
+            color: C[t.runtime],
+            dash: dashOf(t),
+            points: t.trace.map((p) => [p.sec, mb(p.rssKb)]),
+          })),
+          '壓測結束後秒數',
+          'RSS MB',
+        )
+        // sweep
+        const sweepIds = [...new Set(D.sweepAll.map((a) => a.scenario))]
+        const sw = (key) =>
+          sweepIds.flatMap((s) =>
+            ['node', 'bun'].map((rt) => ({
+              name: s + ' · ' + L[rt],
+              color: C[rt],
+              dash: s.startsWith('www')
+                ? '4 3'
+                : s.startsWith('admin')
+                  ? '1 3'
+                  : '',
+              points: [16, 64, 256].map((c) => [
+                c,
+                (find(D.sweepAll, s, rt, c) || {})[key] || 0,
+              ]),
+            })),
+          )
+        lineChart(
+          'chart-sweep-rps',
+          '併發 vs req/s（對數 x 軸）',
+          sw('rps'),
+          '併發連線數 c',
+          'req/s',
+          { logx: true },
+        )
+        lineChart(
+          'chart-sweep-p99',
+          '併發 vs p99 延遲 ms（對數 x 軸）',
+          sw('p99'),
+          '併發連線數 c',
+          'p99 ms',
+          { logx: true },
+        )
+        // baseline
+        const bIds = [...new Set(D.baselineAgg.map((a) => a.scenario))]
+        groupedBar(
+          'chart-baseline',
+          '裸 node:http · req/s（c=64）',
+          bIds,
+          ['node', 'bun'].map((rt) => ({
+            runtime: rt,
+            values: bIds.map(
+              (s) => (find(D.baselineAgg, s, rt, 64) || {}).rps || 0,
+            ),
+          })),
+          'req/s',
+        )
+        // micro ratio (log scale bars)
+        ;(function () {
+          const host = document.getElementById('chart-micro')
+          if (!host) return
+          const rows = D.micro.filter((m) => m.ratio > 0)
+          const W = host.clientWidth - 24 || 520,
+            rowH = 20,
+            left = 260,
+            right = 60,
+            H = rows.length * rowH + 10
+          const lmax = Math.log10(Math.max(...rows.map((r) => r.ratio), 2)),
+            lmin = Math.log10(Math.min(...rows.map((r) => r.ratio), 0.5))
+          const X = (v) =>
+            left + ((Math.log10(v) - lmin) / (lmax - lmin)) * (W - left - right)
+          host.innerHTML =
+            '<h4>Bun / Node 速度比（對數軸；&gt;1 = Bun 快）</h4>'
+          const svg = el('svg', {
+            width: W,
+            height: H,
+            viewBox: '0 0 ' + W + ' ' + H,
+          })
+          svg.appendChild(
+            el('line', {
+              x1: X(1),
+              x2: X(1),
+              y1: 0,
+              y2: H,
+              stroke: '#999',
+              'stroke-dasharray': '3 3',
+            }),
+          )
+          rows.forEach((r, i) => {
+            const y = i * rowH,
+              x0 = X(1),
+              x1 = X(r.ratio)
+            svg.appendChild(
+              el(
+                'text',
+                {
+                  x: left - 8,
+                  y: y + rowH / 2 + 4,
+                  'text-anchor': 'end',
+                  'font-size': 11,
+                  fill: '#333',
+                },
+                r.name,
+              ),
+            )
+            svg.appendChild(
+              el('rect', {
+                x: Math.min(x0, x1),
+                y: y + 3,
+                width: Math.max(1, Math.abs(x1 - x0)),
+                height: rowH - 6,
+                rx: 3,
+                fill: r.ratio >= 1 ? C.bun : '#c62828',
+              }),
+            )
+            svg.appendChild(
+              el(
+                'text',
+                {
+                  x: Math.max(x0, x1) + 5,
+                  y: y + rowH / 2 + 4,
+                  'font-size': 11,
+                  fill: '#444',
+                },
+                r.ratio.toFixed(2) + '×',
+              ),
+            )
+          })
+          host.appendChild(svg)
+        })()
+      })()
+    </script>
+  </body>
+</html>
